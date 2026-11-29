@@ -164,6 +164,8 @@ interface AdminMeetup {
   followers:      string[]
   attendees:      string[]
   interested:     string[]
+  approved:       boolean
+  notified:       boolean
 }
 
 // ── AI Stats types ───────────────────────────────────────────────────────
@@ -247,6 +249,33 @@ function Dashboard({ secret }: { secret: string }) {
       const { meetup } = await r.json() as { meetup: AdminMeetup }
       setMeetups((prev) => prev.map((m) => m.id === id ? { ...m, ...meetup } : m))
       setEditingMeetup(null)
+    }
+  }
+
+  async function approveMeetup(id: string, approve: boolean) {
+    const r = await fetch('/api/admin/meetups', {
+      method: 'PATCH',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, approved: approve }),
+    })
+    if (r.ok) {
+      const { meetup } = await r.json() as { meetup: AdminMeetup }
+      setMeetups((prev) => prev.map((m) => m.id === id ? { ...m, ...meetup } : m))
+    }
+  }
+
+  async function notifyMeetup(id: string) {
+    const r = await fetch('/api/admin/meetup-notify', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    })
+    const data = await r.json() as { ok?: boolean; sent?: number; eligible?: number; capped?: number; eventCountry?: string; quotaRemaining?: number; error?: string }
+    if (r.ok && data.ok) {
+      setMeetups((prev) => prev.map((m) => m.id === id ? { ...m, notified: true } : m))
+      alert(`✅ Изпратено: ${data.sent} имейла до ${data.eventCountry} потребители (${data.eligible} допустими, ${data.capped ?? 0} ограничени от дневен лимит). Остатък от квота: ${data.quotaRemaining}`)
+    } else {
+      alert(`❌ Грешка: ${data.error ?? 'Неизвестна грешка'}`)
     }
   }
 
@@ -513,6 +542,8 @@ function Dashboard({ secret }: { secret: string }) {
           meetups={meetups}
           onDelete={(id) => { void deleteMeetup(id) }}
           onEdit={setEditingMeetup}
+          onApprove={(id, approve) => { void approveMeetup(id, approve) }}
+          onNotify={(id) => { void notifyMeetup(id) }}
         />
 
 
@@ -2127,7 +2158,13 @@ function AdminMap({ events, userStations, comments, meetups, visitors, addMode, 
 
 // ── User-submitted stations panel ────────────────────────────────────────
 
-function MeetupsPanel({ meetups, onDelete, onEdit }: { meetups: AdminMeetup[]; onDelete: (id: string) => void; onEdit: (m: AdminMeetup) => void }) {
+function MeetupsPanel({ meetups, onDelete, onEdit, onApprove, onNotify }: {
+  meetups:  AdminMeetup[]
+  onDelete: (id: string) => void
+  onEdit:   (m: AdminMeetup) => void
+  onApprove:(id: string, approve: boolean) => void
+  onNotify: (id: string) => void
+}) {
   const [open, setOpen] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
 
@@ -2158,7 +2195,7 @@ function MeetupsPanel({ meetups, onDelete, onEdit }: { meetups: AdminMeetup[]; o
           color: '#e2e8f0', cursor: 'pointer', fontSize: 13, fontWeight: 600,
         }}
       >
-        <span>📅 Събития ({meetups.length})</span>
+        <span>📅 Събития ({meetups.length}{meetups.filter(m => !m.approved).length > 0 ? ` · ${meetups.filter(m => !m.approved).length} чакат` : ''})</span>
         <span style={{ color: '#666', fontSize: 12 }}>{open ? '▲' : '▼'}</span>
       </button>
       {open && (
@@ -2167,9 +2204,22 @@ function MeetupsPanel({ meetups, onDelete, onEdit }: { meetups: AdminMeetup[]; o
             <div style={{ fontSize: 12, color: '#555', padding: '8px 4px' }}>Няма събития</div>
           )}
           {meetups.map((m) => (
-            <div key={m.id} style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 8, padding: '10px 12px', marginBottom: 8 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+            <div key={m.id} style={{ background: 'rgba(255,255,255,0.03)', border: `1px solid ${m.approved ? 'rgba(34,197,94,0.25)' : 'rgba(255,255,255,0.07)'}`, borderRadius: 8, padding: '10px 12px', marginBottom: 8 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700, color: '#e2e8f0', fontSize: 13, flex: 1, minWidth: 0 }}>{m.title}</span>
+                {/* Approve toggle */}
+                {m.approved ? (
+                  <button onClick={() => onApprove(m.id, false)} style={{ background: 'rgba(34,197,94,0.15)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.4)', borderRadius: 6, padding: '2px 8px', fontSize: 11, cursor: 'pointer', flexShrink: 0 }}>✅ Одобрено</button>
+                ) : (
+                  <button onClick={() => onApprove(m.id, true)} style={{ background: 'rgba(251,191,36,0.15)', color: '#fbbf24', border: '1px solid rgba(251,191,36,0.4)', borderRadius: 6, padding: '2px 8px', fontSize: 11, cursor: 'pointer', flexShrink: 0 }}>⏳ Одобри</button>
+                )}
+                {/* Notify button — only when approved and not yet notified */}
+                {m.approved && !m.notified && (
+                  <button onClick={() => onNotify(m.id)} style={{ background: 'rgba(139,66,255,0.15)', color: '#a78bfa', border: '1px solid rgba(139,66,255,0.4)', borderRadius: 6, padding: '2px 8px', fontSize: 11, cursor: 'pointer', flexShrink: 0 }}>📧 Уведоми</button>
+                )}
+                {m.notified && (
+                  <span style={{ background: 'rgba(139,66,255,0.10)', color: '#7c3aed', border: '1px solid rgba(139,66,255,0.3)', borderRadius: 6, padding: '2px 8px', fontSize: 11, flexShrink: 0 }}>📨 Уведомено</span>
+                )}
                 <button onClick={() => onEdit(m)} style={{ background: 'rgba(99,102,241,0.15)', color: '#a5b4fc', border: '1px solid rgba(99,102,241,0.4)', borderRadius: 6, padding: '2px 8px', fontSize: 11, cursor: 'pointer', flexShrink: 0 }}>✏️ Редактирай</button>
                 <button onClick={() => onDelete(m.id)} style={{ background: 'rgba(239,68,68,0.15)', color: '#f87171', border: '1px solid rgba(239,68,68,0.4)', borderRadius: 6, padding: '2px 8px', fontSize: 11, cursor: 'pointer', flexShrink: 0 }}>Изтрий</button>
               </div>

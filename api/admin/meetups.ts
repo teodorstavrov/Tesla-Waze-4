@@ -38,6 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (body['facebook']       != null) patch.facebook       = String(body['facebook']).trim() || null
     if (body['lat']            != null) { const v = Number(body['lat']); if (isFinite(v)) patch.lat = v }
     if (body['lng']            != null) { const v = Number(body['lng']); if (isFinite(v)) patch.lng = v }
+    if (body['approved']       != null) patch.approved = Boolean(body['approved'])
 
     const updated = await meetupStore.adminUpdate(id, patch)
     if (!updated) { res.status(404).json({ error: 'Meetup not found' }); return }

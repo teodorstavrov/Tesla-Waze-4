@@ -34,10 +34,15 @@ export interface Meetup {
   attendees:      string[]        // anonymous device IDs — "will attend"
   interested:     string[]        // anonymous device IDs — "interested"
   ownerToken:     string          // secret — never returned by the public GET
+  approved:       boolean         // admin-approved; unapproved events are hidden from public map
+  notified:       boolean         // admin sent country-scoped email notification
 }
 
 /** Public shape returned to clients (no ownerToken). */
 export type PublicMeetup = Omit<Meetup, 'ownerToken'>
+
+/** Alias used in admin context — same as PublicMeetup but makes intent clear. */
+export type AdminPublicMeetup = PublicMeetup
 
 /** Strip the secret ownerToken — explicit build avoids unused-var lint. */
 export function meetupToPublic(m: Meetup): PublicMeetup {
@@ -49,6 +54,8 @@ export function meetupToPublic(m: Meetup): PublicMeetup {
     facebook: m.facebook, createdAt: m.createdAt, followers: m.followers ?? [],
     attendees:  m.attendees  ?? [],
     interested: m.interested ?? [],
+    approved:   m.approved  ?? false,
+    notified:   m.notified  ?? false,
   }
 }
 
@@ -149,7 +156,7 @@ export const meetupStore = {
 
   /** Admin update — bypasses ownerToken check, full field access. */
   async adminUpdate(id: string, patch: Partial<Pick<Meetup,
-    'title' | 'date' | 'description' | 'recurrence' | 'organizer' | 'organizerPhone' | 'organizerEmail' | 'facebook' | 'lat' | 'lng'>>
+    'title' | 'date' | 'description' | 'recurrence' | 'organizer' | 'organizerPhone' | 'organizerEmail' | 'facebook' | 'lat' | 'lng' | 'approved' | 'notified'>>
   ): Promise<PublicMeetup | null> {
     const all = _prune(await _readAll())
     const m = all.find((x) => x.id === id)
