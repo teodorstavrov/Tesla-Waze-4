@@ -32,8 +32,35 @@ const MIN_SPEED_KMH   = 5     // ignore GPS noise below 5 km/h
 // line. The original 50m was causing frequent false abandons on bends.
 const DEVIATION_M     = 150   // abandon if car deviates >150m from section centerline
 const DEVIATION_MIN_ENTRY_M = 300 // only check deviation once 300m inside (avoids on-ramp false positives)
+// Max allowed lateral (cross-track) offset from the section axis at entry.
+// Prevents triggering on parallel city roads near a section camera.
+// Motorways have ~12m lanes; 150m = ~6 lanes — enough for highway shoulders
+// and slight GPS offset, but excludes a parallel boulevard 200m+ away.
+const ENTRY_CROSS_TRACK_M = 150
 
-// ── Geometry helper ───────────────────────────────────────────────────
+// ── Geometry helpers ──────────────────────────────────────────────────
+
+// Cross-track distance (metres): perpendicular distance from point to the
+// INFINITE LINE through segStart → segEnd (not clamped to the segment).
+// Used at entry to ensure the car is physically on the highway corridor,
+// not on a parallel city road whose cameras happen to be nearby.
+function _crossTrackM(
+  point:    [number, number],
+  segStart: [number, number],
+  segEnd:   [number, number],
+): number {
+  const toRad  = (d: number) => d * Math.PI / 180
+  const R      = 6_371_000
+  const cosLat = Math.cos(toRad(segStart[0]))
+  const dx = (segEnd[1]  - segStart[1]) * cosLat * R * toRad(1)
+  const dy = (segEnd[0]  - segStart[0])             * R * toRad(1)
+  const px = (point[1]   - segStart[1]) * cosLat * R * toRad(1)
+  const py = (point[0]   - segStart[0])             * R * toRad(1)
+  const len = Math.sqrt(dx * dx + dy * dy)
+  if (len === 0) return Math.sqrt(px * px + py * py)
+  return Math.abs(dx * py - dy * px) / len
+}
+
 // Perpendicular distance (meters) from [lat, lng] point to the straight-line
 // segment between segStart and segEnd. Projects to a local Cartesian plane —
 // accurate enough for road segments up to ~100 km.
@@ -208,8 +235,8 @@ function _checkPeriodicExit(): void {
   const sess = _state.session
   const now  = Date.now()
 
-  // Give GPS at least 30 s to settle before forcing an exit
-  if (now - sess.enteredAt < 30_000) return
+  // Give GPS at least 10 s to settle before forcing an exit
+  if (now - sess.enteredAt < 10_000) return
 
   const distToStart = haversineMeters([pos.lat, pos.lng], [sess.section.startLat, sess.section.startLng])
   const distToEnd   = haversineMeters([pos.lat, pos.lng], [sess.section.endLat,   sess.section.endLng])
@@ -220,7 +247,7 @@ function _checkPeriodicExit(): void {
   )
 
   // Clearly off the section: far sideways from the centreline (and not at end camera)
-  const offSide  = deviationM > 300 && distToEnd > EXIT_M
+  const offSide  = deviationM > 200 && distToEnd > EXIT_M
   // Or: total dist from both cameras exceeds section length significantly
   const offRoute = distToStart + distToEnd > sess.section.lengthM * 1.5
 
@@ -408,8 +435,17 @@ function _onPosition(pos: GpsPosition): void {
       now - _lastExitAt < REVERSE_BLOCK_MS &&
       _isReverseOf(section, _lastExitedSection)
 
+    // Cross-track distance: how far sideways the car is from the section axis.
+    // Computed once here and shared by all three entry paths below.
+    const crossTrackM = _crossTrackM(
+      [pos.lat, pos.lng],
+      [section.startLat, section.startLng],
+      [section.endLat,   section.endLng],
+    )
+    const onSectionCorridor = crossTrackM <= ENTRY_CROSS_TRACK_M
+
     // ── Zone entry at start camera ──────────────────────────────────
-    if (distToStart <= ENTRY_M && !isReverseBlocked) {
+    if (distToStart <= ENTRY_M && !isReverseBlocked && onSectionCorridor) {
       _preWarnedIds.delete(section.id)
       _emaAvg = null
       _lastEmittedAvg = -1; _lastEmittedDistBkt = -1; _lastEmittedWarned = false
@@ -461,6 +497,7 @@ function _onPosition(pos: GpsPosition): void {
       distToEnd   > EXIT_M  &&
       distToStart + distToEnd <= section.lengthM * 1.6 &&
       headingAligned &&
+      onSectionCorridor &&
       !isReverseBlocked
     if (isMidSection) {
       _preWarnedIds.delete(section.id)
@@ -492,7 +529,7 @@ function _onPosition(pos: GpsPosition): void {
     // align with the forward section direction (already excluded by the
     // mid-section heading check above). Treats the section normally but
     // marks it reversed so exit fires at the START camera instead.
-    if (distToEnd <= ENTRY_M && distToEnd > EXIT_M && !isReverseBlocked) {
+    if (distToEnd <= ENTRY_M && distToEnd > EXIT_M && !isReverseBlocked && onSectionCorridor) {
       const reverseBearing = bearingDeg(
         [section.endLat,   section.endLng],
         [section.startLat, section.startLng],
@@ -571,7 +608,7 @@ export const sectionEngine = {
   start(): void {
     if (_unsub) return
     _unsub = gpsStore.onPosition(_onPosition)
-    _periodicTimer = setInterval(_checkPeriodicExit, 60_000)
+    _periodicTimer = setInterval(_checkPeriodicExit, 15_000)
   },
   stop(): void {
     _unsub?.()

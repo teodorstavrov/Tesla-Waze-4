@@ -64,11 +64,13 @@ export function useUserPosition(): void {
       gpsStore.setStatus('error')
     }
 
-    // Fast initial fix (may return a cached position quickly)
+    // Fast initial fix — maximumAge:0 forces a fresh GPS read.
+    // A 30 s stale cache (old default) caused MCU2 avatars to appear
+    // hundreds of metres behind the vehicle's actual position.
     navigator.geolocation.getCurrentPosition(process, () => { /* silent — watchPosition covers this */ }, {
-      enableHighAccuracy: false,
-      timeout: 3_000,
-      maximumAge: 30_000,
+      enableHighAccuracy: true,
+      timeout: 5_000,
+      maximumAge: 0,
     })
 
     const watchId = navigator.geolocation.watchPosition(process, onError, WATCH_OPTIONS)

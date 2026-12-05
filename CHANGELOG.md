@@ -4,6 +4,12 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-05
+
+- **feat(gta): rank-up поп-ъп нотификация** — когато потребителят достигне нов GTA ранг (CIVILIAN → DRIVER → LIEUTENANT → CAPTAIN → VICE LORD), се появява централен поп-ъп с: новото ранг-ниво в цвят на ранга (с glow ефект), оставащите XP до следващия ранг (или "Maximum rank achieved" при VICE LORD). Попъпът се появява само в GTA режим, auto-dismiss след 12s, tap за затваряне. Детекцията е след потвърждение от сървъра (не оптимистично) — изключва false rank-up при cap-нати XP.
+
+---
+
 ## 2026-11-29
 
 - **feat(admin): одобряване на събитие и имейл нотификация по държава** — нов workflow в Admin панела: (1) "Одобри" бутон за всяко събитие (toggle); (2) след одобряване се появява "📧 Уведоми" бутон, който изпраща еднократен имейл до всички регистрирани потребители от същата страна (определена чрез Nominatim reverse geocode на lat/lng). Имейлът е на BG/EN спрямо страната на потребителя, съдържа линк към картата и unsubscribe линк. Квота: максимум 20 имейла/ден за meetup нотификации (отделно от drip лимита от 70/ден), tracked в Redis `email:meetup-notify:{date}`. Нов API endpoint `POST /api/admin/meetup-notify` (изисква ADMIN_SECRET). Нови полета `approved` и `notified` в meetup store.

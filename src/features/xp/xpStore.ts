@@ -40,6 +40,43 @@ export const xpToasts = {
   },
 }
 
+// ── Rank-up notifications ─────────────────────────────────────────────────
+export interface RankUpEntry {
+  id:        number
+  rankName:  string
+  rankColor: string
+  nextRank:  string | null
+  nextMin:   number | null
+  newXp:     number
+}
+
+let _rankUpSeq = 0
+let _rankUps: RankUpEntry[] = []
+const _rankUpListeners = new Set<() => void>()
+
+function _notifyRankUps(): void { _rankUpListeners.forEach((fn) => fn()) }
+
+// Mirrors HeadingAvatar.tsx _rankMeta — keep thresholds in sync
+function _xpToRankMeta(xp: number): { name: string; color: string; next: string | null; nextMin: number | null } {
+  if (xp >= 5000) return { name: 'VICE LORD',  color: '#F329A7', next: null,         nextMin: null }
+  if (xp >= 1500) return { name: 'CAPTAIN',    color: '#FFB52E', next: 'VICE LORD',  nextMin: 5000 }
+  if (xp >= 500)  return { name: 'LIEUTENANT', color: '#8B42FF', next: 'CAPTAIN',    nextMin: 1500 }
+  if (xp >= 100)  return { name: 'DRIVER',     color: '#00D9FF', next: 'LIEUTENANT', nextMin: 500  }
+  return                  { name: 'CIVILIAN',   color: '#6B7280', next: 'DRIVER',     nextMin: 100  }
+}
+
+export const rankUpNotifications = {
+  getAll: (): readonly RankUpEntry[] => _rankUps,
+  subscribe(fn: () => void): () => void {
+    _rankUpListeners.add(fn)
+    return () => _rankUpListeners.delete(fn)
+  },
+  dismiss(id: number): void {
+    _rankUps = _rankUps.filter((r) => r.id !== id)
+    _notifyRankUps()
+  },
+}
+
 export interface XPState {
   xp:    number
   level: number
@@ -148,9 +185,9 @@ export const xpStore = {
     const creds = _creds()
     if (!creds) return
 
-    // Optimistic update (server may cap — that's fine, state refreshes on next init)
     const delta = action === 'report' ? 50 : 10
-    const newXp = _state.xp + delta
+    const xpBefore = _state.xp
+    const newXp = xpBefore + delta
     _setState({ xp: newXp, level: xpToLevel(newXp) })
 
     fetch('/api/xp/award', {
@@ -165,8 +202,20 @@ export const xpStore = {
         const reverted = _state.xp - delta
         _setState({ xp: Math.max(0, reverted), level: xpToLevel(Math.max(0, reverted)) })
       } else if (data.xp !== undefined) {
-        _setState({ xp: data.xp, level: data.level ?? xpToLevel(data.xp) })
+        const confirmedXp = data.xp
+        _setState({ xp: confirmedXp, level: data.level ?? xpToLevel(confirmedXp) })
         xpToasts.push(action, data.delta ?? delta)
+        // Detect GTA rank-up
+        if (_xpToRankMeta(xpBefore).name !== _xpToRankMeta(confirmedXp).name) {
+          const meta = _xpToRankMeta(confirmedXp)
+          const id = ++_rankUpSeq
+          _rankUps = [..._rankUps, { id, rankName: meta.name, rankColor: meta.color, nextRank: meta.next, nextMin: meta.nextMin, newXp: confirmedXp }]
+          _notifyRankUps()
+          setTimeout(() => {
+            _rankUps = _rankUps.filter((r) => r.id !== id)
+            _notifyRankUps()
+          }, 12_000)
+        }
       }
     }).catch(() => { /* network error — keep optimistic value */ })
   },

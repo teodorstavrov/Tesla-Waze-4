@@ -7,7 +7,7 @@
 // City Activity is rendered alongside this in GTAHud.tsx.
 
 import { useSyncExternalStore, useState, useEffect, useCallback } from 'react'
-import { xpStore, xpToasts, xpProgress, type LeaderboardEntry, type XPToastEntry } from './xpStore'
+import { xpStore, xpToasts, xpProgress, rankUpNotifications, type LeaderboardEntry, type XPToastEntry, type RankUpEntry } from './xpStore'
 import { authStore } from '@/features/auth/authStore'
 import { isTeslaBrowser } from '@/lib/browser'
 import { audioManager } from '@/features/audio/audioManager'
@@ -442,5 +442,127 @@ export function XPToastStack() {
         />
       ))}
     </div>
+  )
+}
+
+// ── Rank-up popup ─────────────────────────────────────────────────────────
+
+function RankUpCard({ entry, onDismiss }: { entry: RankUpEntry; onDismiss: () => void }) {
+  const [visible, setVisible] = useState(false)
+  const xpLeft = entry.nextMin !== null ? entry.nextMin - entry.newXp : null
+  const c = entry.rankColor
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setVisible(true))
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  return (
+    <div
+      onClick={onDismiss}
+      style={{
+        position:      'fixed',
+        top:           '50%',
+        left:          '50%',
+        transform:     visible
+          ? 'translate(-50%, -50%) scale(1)'
+          : 'translate(-50%, -50%) scale(0.80)',
+        opacity:       visible ? 1 : 0,
+        transition:    'transform 0.35s cubic-bezier(0.34,1.56,0.64,1), opacity 0.25s ease',
+        zIndex:        600,
+        width:         340,
+        background:    'rgba(4,0,12,0.95)',
+        border:        `2px solid ${c}`,
+        borderRadius:  16,
+        boxShadow:     `0 0 40px ${c}55, 0 0 80px ${c}22, inset 0 0 30px rgba(0,0,0,0.5)`,
+        padding:       '20px 24px 18px',
+        cursor:        'pointer',
+        touchAction:   'manipulation',
+        textAlign:     'center',
+        userSelect:    'none',
+        backdropFilter: isTeslaBrowser ? undefined : 'blur(16px)',
+        WebkitBackdropFilter: isTeslaBrowser ? undefined : 'blur(16px)',
+      }}
+    >
+      {/* Header */}
+      <div style={{
+        fontSize:      9,
+        fontWeight:    900,
+        letterSpacing: '0.20em',
+        textTransform: 'uppercase',
+        color:         'rgba(255,255,255,0.55)',
+        marginBottom:  10,
+      }}>
+        ★ &nbsp;RANK UP&nbsp; ★
+      </div>
+
+      {/* Rank name */}
+      <div style={{
+        fontSize:      32,
+        fontWeight:    900,
+        letterSpacing: '-0.02em',
+        color:         c,
+        textShadow:    `0 0 20px ${c}99, 0 0 40px ${c}44`,
+        lineHeight:    1,
+        marginBottom:  10,
+      }}>
+        {entry.rankName}
+      </div>
+
+      {/* XP remaining */}
+      {xpLeft !== null ? (
+        <div style={{
+          fontSize:      13,
+          fontWeight:    700,
+          color:         'rgba(255,255,255,0.65)',
+          letterSpacing: '0.02em',
+        }}>
+          <span style={{ color: '#FFB52E', fontWeight: 900 }}>{xpLeft} XP</span>
+          {' '}until{' '}
+          <span style={{ color: 'rgba(255,255,255,0.90)' }}>{entry.nextRank}</span>
+        </div>
+      ) : (
+        <div style={{
+          fontSize:      13,
+          fontWeight:    700,
+          color:         c,
+          letterSpacing: '0.08em',
+          textTransform: 'uppercase',
+        }}>
+          Maximum rank achieved
+        </div>
+      )}
+
+      {/* Dismiss hint */}
+      <div style={{
+        marginTop:     10,
+        fontSize:      8,
+        color:         'rgba(255,255,255,0.25)',
+        letterSpacing: '0.08em',
+        textTransform: 'uppercase',
+      }}>
+        tap to dismiss
+      </div>
+    </div>
+  )
+}
+
+export function RankUpPopup() {
+  const entries = useSyncExternalStore(
+    rankUpNotifications.subscribe.bind(rankUpNotifications),
+    rankUpNotifications.getAll.bind(rankUpNotifications),
+    rankUpNotifications.getAll.bind(rankUpNotifications),
+  )
+
+  if (entries.length === 0) return null
+
+  // Show only the most recent rank-up
+  const entry = entries[entries.length - 1]
+  return (
+    <RankUpCard
+      key={entry.id}
+      entry={entry}
+      onDismiss={() => rankUpNotifications.dismiss(entry.id)}
+    />
   )
 }
