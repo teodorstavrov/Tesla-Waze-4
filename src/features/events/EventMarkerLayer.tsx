@@ -180,7 +180,7 @@ export function EventMarkerLayer() {
 
           const el = makeElement(event)
           el.addEventListener('click', () => {
-            eventStore.selectEvent(event)
+            eventStore.selectEvent(event, true)
             logger.events.debug('Event selected', { id: event.id, type: event.type })
           })
 

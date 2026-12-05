@@ -148,7 +148,7 @@ export const audioManager = {
         osc.frequency.value = freq
         osc.type = 'sine'
         gain.gain.setValueAtTime(0.001,  t + offset)
-        gain.gain.linearRampToValueAtTime(0.30, t + offset + 0.018)
+        gain.gain.linearRampToValueAtTime(0.55, t + offset + 0.018)
         gain.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.095)
         osc.start(t + offset)
         osc.stop(t + offset + 0.095)

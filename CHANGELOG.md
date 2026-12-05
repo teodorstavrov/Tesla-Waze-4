@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-05
 
+- **feat(events): cross-source дедупликация на маркери (100 м)** — всички нови доклади (потребителски и admin/Waze) се проверяват срещу всички съществуващи маркери от всички източници. Ако вече има маркер от същия тип на разстояние < 100 м, новият доклад се отхвърля и клиентът получава съществуващия маркер (`duplicate: true`). Преди: само Waze sync имаше pre-check (80 м, само срещу Waze маркери). Сега: единна 100 м граница за всички източници — `api/events/index.ts`, `api/admin/events.ts`, `waze-api-sync.mjs`. Константата `DEDUP_RADIUS_M = 100` е дефинирана в `api/_lib/events/types.ts`.
+
 - **feat(gta): rank-up поп-ъп нотификация** — когато потребителят достигне нов GTA ранг (CIVILIAN → DRIVER → LIEUTENANT → CAPTAIN → VICE LORD), се появява централен поп-ъп с: новото ранг-ниво в цвят на ранга (с glow ефект), оставащите XP до следващия ранг (или "Maximum rank achieved" при VICE LORD). Попъпът се появява само в GTA режим, auto-dismiss след 12s, tap за затваряне. Детекцията е след потвърждение от сървъра (не оптимистично) — изключва false rank-up при cap-нати XP.
 
 ---

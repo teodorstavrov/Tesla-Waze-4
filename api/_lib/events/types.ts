@@ -39,4 +39,5 @@ export interface RoadEvent {
   source?: 'waze-api' | 'playwright' | null  // sync source; drives badge color in admin panel
 }
 
-export const DENY_THRESHOLD = 1
+export const DENY_THRESHOLD  = 1
+export const DEDUP_RADIUS_M = 100   // cross-source: same type within this distance = duplicate

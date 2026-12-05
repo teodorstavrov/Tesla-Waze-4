@@ -162,12 +162,17 @@ export const eventStore = {
         body: JSON.stringify({ type, lat, lng }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { event: RoadEvent }
+      const data = (await res.json()) as { event: RoadEvent; duplicate?: boolean }
       // Mark as self-reported — suppress all alerts until the event itself expires
       const suppressUntil = new Date(data.event.expiresAt).getTime()
       _selfReportedIds.set(data.event.id, suppressUntil)
-      eventStore.addEvent(data.event)
-      logger.events.info('Event reported', { type, lat, lng })
+      // duplicate: server found a nearby same-type event — update it in state if already there, else add
+      if (_state.events.some(e => e.id === data.event.id)) {
+        eventStore.updateEvent(data.event)
+      } else {
+        eventStore.addEvent(data.event)
+      }
+      logger.events.info('Event reported', { type, lat, lng, duplicate: data.duplicate ?? false })
       return data.event
     } catch (err) {
       logger.events.warn('Report failed', { err: String(err) })
@@ -191,6 +196,10 @@ export const eventStore = {
   },
 
   async deny(id: string): Promise<void> {
+    // Optimistic: hide the marker immediately — no visible delay waiting for the server.
+    // If the server returns the event as still-alive (future DENY_THRESHOLD > 1), we restore it.
+    eventStore.removeEvent(id)
+
     try {
       const res = await fetch('/api/events/deny', {
         method: 'POST',
@@ -199,13 +208,14 @@ export const eventStore = {
       })
       if (!res.ok) return
       const data = (await res.json()) as { event?: RoadEvent; deleted?: boolean }
-      if (data.deleted) {
-        eventStore.removeEvent(id)
-      } else if (data.event) {
-        eventStore.updateEvent(data.event)
+      // Event not yet deleted (DENY_THRESHOLD > 1): restore with updated vote counts
+      if (data.event) {
+        _state = { ..._state, events: [..._state.events, data.event] }
+        _emit()
       }
+      // data.deleted: already handled by the optimistic remove above
     } catch {
-      // silent — denies are best-effort
+      // keep the optimistic remove — marker stays gone on network error
     }
   },
 }

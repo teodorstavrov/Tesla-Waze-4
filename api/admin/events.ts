@@ -11,7 +11,8 @@ import { eventRedisStore } from '../_lib/events/redisStore.js'
 import { eventMemStore } from '../_lib/events/store.js'
 import { isRedisConfigured } from '../_lib/db/redis.js'
 import type { EventType, RoadEvent } from '../_lib/events/types.js'
-import { ttlMs } from '../_lib/events/types.js'
+import { ttlMs, DEDUP_RADIUS_M } from '../_lib/events/types.js'
+import { haversineMeters } from '../_lib/utils/geo.js'
 
 const VALID_TYPES = new Set<EventType>([
   'police', 'accident', 'hazard', 'traffic', 'camera', 'construction',
@@ -65,6 +66,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     // Allow Waze sync to pass the original confirms count from Waze's nComments/reportRating.
     const rawConfirms = Number((body as { confirms?: unknown })?.confirms)
     const importConfirms = (Number.isInteger(rawConfirms) && rawConfirms >= 0) ? rawConfirms : 0
+
+    // Cross-source dedup: block if same type already exists within DEDUP_RADIUS_M
+    const DEDUP_D = 0.002  // ~200m bbox — safely captures all events within 100m
+    const dedupBbox = { minLat: lat - DEDUP_D, maxLat: lat + DEDUP_D, minLng: lng - DEDUP_D, maxLng: lng + DEDUP_D }
+    let nearby: RoadEvent[]
+    try {
+      nearby = useRedis ? await eventRedisStore.getInBBox(dedupBbox) : eventMemStore.getInBBox(dedupBbox)
+    } catch {
+      nearby = eventMemStore.getInBBox(dedupBbox)
+    }
+    const existingDup = nearby.find(e => e.type === type && haversineMeters([lat, lng], [e.lat, e.lng]) < DEDUP_RADIUS_M)
+    if (existingDup) {
+      res.status(200).json({ event: existingDup, duplicate: true })
+      return
+    }
 
     const now = new Date()
     const event: RoadEvent = {
