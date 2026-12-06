@@ -41,6 +41,10 @@ let _fetchVersion = 0
 // Window = full event TTL so they never get notified about their own marker.
 const _selfReportedIds = new Map<string, number>()  // id → expiresAt timestamp
 
+// IDs the user denied this session — kept hidden even if the server still has them
+// (permanent admin markers, DENY_THRESHOLD > 1 scenarios) or a periodic refetch returns them.
+const _deniedIds = new Set<string>()
+
 function _isSelfReported(id: string): boolean {
   const exp = _selfReportedIds.get(id)
   if (!exp) return false
@@ -138,7 +142,7 @@ export const eventStore = {
 
       _state = {
         ..._state,
-        events: data.events,
+        events: data.events.filter((e) => !_deniedIds.has(e.id)),
         status: 'ok',
         error: null,
         fetchedAt: Date.now(),
@@ -196,24 +200,18 @@ export const eventStore = {
   },
 
   async deny(id: string): Promise<void> {
-    // Optimistic: hide the marker immediately — no visible delay waiting for the server.
-    // If the server returns the event as still-alive (future DENY_THRESHOLD > 1), we restore it.
+    // Mark as denied — keeps the marker hidden even if a periodic refetch returns it
+    // (permanent admin markers, DENY_THRESHOLD > 1) or the server restores it.
+    _deniedIds.add(id)
     eventStore.removeEvent(id)
 
     try {
-      const res = await fetch('/api/events/deny', {
+      await fetch('/api/events/deny', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id }),
       })
-      if (!res.ok) return
-      const data = (await res.json()) as { event?: RoadEvent; deleted?: boolean }
-      // Event not yet deleted (DENY_THRESHOLD > 1): restore with updated vote counts
-      if (data.event) {
-        _state = { ..._state, events: [..._state.events, data.event] }
-        _emit()
-      }
-      // data.deleted: already handled by the optimistic remove above
+      // Server response ignored — optimistic remove is permanent for this session.
     } catch {
       // keep the optimistic remove — marker stays gone on network error
     }

@@ -188,22 +188,29 @@ export function CameraMarkerLayer() {
         }
       }
 
+      function fetchViewport(): void {
+        if (zoomRef.current >= MIN_ZOOM) {
+          cameraStore.fetch(getBoundsWithPad())
+        }
+      }
+
       function onZoomEnd(): void {
         zoomRef.current = map.getZoom()
+        fetchViewport()
         syncMarkers()
       }
 
       function onMoveEnd(): void {
         if (moveTimerRef.current) clearTimeout(moveTimerRef.current)
         const debounce = getActivePerformanceProfile().cameraDebounceMs
-        moveTimerRef.current = setTimeout(syncMarkers, debounce)
+        moveTimerRef.current = setTimeout(() => { fetchViewport(); syncMarkers() }, debounce)
       }
 
       const unsubCameras = cameraStore.subscribe(syncMarkers)
       map.on('zoomend', onZoomEnd)
       map.on('moveend', onMoveEnd)
 
-      cameraStore.load()
+      fetchViewport()
       syncMarkers()
 
       return () => {

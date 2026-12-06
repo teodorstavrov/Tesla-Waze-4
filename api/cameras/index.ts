@@ -39,7 +39,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (!allowed) { res.status(429).json({ error: 'Too many requests' }); return }
 
   try {
-    const cameras = await getCamerasFromCache(country)
+    let cameras = await getCamerasFromCache(country)
+
+    // Optional viewport bbox filter — greatly reduces response for large countries
+    // (France has ~11k cameras; without bbox the payload overwhelms Tesla browser)
+    const bboxParam = req.query['bbox'] as string | undefined
+    if (bboxParam) {
+      const p = bboxParam.split(',').map(Number)
+      if (p.length === 4 && p.every(Number.isFinite) && p[0] < p[2] && p[1] < p[3]) {
+        const [minLat, minLng, maxLat, maxLng] = p
+        cameras = cameras.filter(
+          (c) => c.lat >= minLat && c.lat <= maxLat && c.lng >= minLng && c.lng <= maxLng,
+        )
+      }
+    }
+
+    // Safety cap — prevent extreme payloads even without bbox
+    const CAP = 6_000
+    if (cameras.length > CAP) cameras = cameras.slice(0, CAP)
+
     // No CDN caching — server-side memory cache (24h) + client localStorage (24h)
     // handle performance. CDN stale-while-revalidate caused empty responses to persist
     // for up to 25h after the cron first populated Redis.

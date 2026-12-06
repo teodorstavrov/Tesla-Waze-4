@@ -465,9 +465,19 @@ export function MapShell() {
     function _onDragStart(): void { /* rAF already cancelled by touchstart */ }
     map.on('dragstart', _onDragStart)
 
-    // After manual drag, never auto-recenter — user taps LocationButton to re-follow.
+    // After manual drag, auto-recenter on GPS position after 10 s of inactivity.
     function _onDragEnd(): void {
       if (_autoRecenterTimer !== null) { clearTimeout(_autoRecenterTimer); _autoRecenterTimer = null }
+      _autoRecenterTimer = setTimeout(() => {
+        _autoRecenterTimer = null
+        const pos = gpsStore.getPosition()
+        if (pos) {
+          followStore.beginProgrammaticMove()
+          map.once('moveend', () => followStore.endProgrammaticMove())
+          map.easeTo({ center: [pos.lng, pos.lat], duration: isTeslaBrowser ? 0 : 500 })
+        }
+        followStore.setFollowing(true)
+      }, 10_000)
     }
     map.on('dragend', _onDragEnd)
 
