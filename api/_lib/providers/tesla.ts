@@ -106,7 +106,7 @@ function extractConnectors(tags: OverpassTags): Connector[] {
   return connectors
 }
 
-function normalize(el: OverpassElement): NormalizedStation | null {
+function normalize(el: OverpassElement, country = 'BG'): NormalizedStation | null {
   const coords = getCoords(el)
   if (!coords) return null
 
@@ -133,7 +133,7 @@ function normalize(el: OverpassElement): NormalizedStation | null {
     lng,
     address: tags['addr:street'] ?? null,
     city: tags['addr:city'] ?? null,
-    country: 'BG',
+    country,
     network: 'Tesla',
     totalPorts,
     availablePorts: null,
@@ -184,7 +184,7 @@ async function queryOverpass(query: string, url: string): Promise<OverpassRespon
 
 // ── Public API ────────────────────────────────────────────────────
 
-export async function fetchTeslaStations(bbox: BBox, urlIndex = 0): Promise<ProviderResult> {
+export async function fetchTeslaStations(bbox: BBox, urlIndex = 0, country = 'BG'): Promise<ProviderResult> {
   const t0 = Date.now()
   const qbbox = quantizeBBox(bbox)
   const key = bboxCacheKey('tesla', qbbox)
@@ -208,7 +208,7 @@ export async function fetchTeslaStations(bbox: BBox, urlIndex = 0): Promise<Prov
 
     const stations: NormalizedStation[] = []
     for (const el of data.elements) {
-      const station = normalize(el)
+      const station = normalize(el, country)
       if (station) stations.push(station)
     }
 

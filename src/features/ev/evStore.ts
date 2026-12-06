@@ -146,7 +146,8 @@ export const evStore = {
     _emit()
 
     const sq  = (n: number) => Math.round(n * 20) / 20
-    const url = `/api/ev/stations?bbox=${sq(bbox.minLat)},${sq(bbox.minLng)},${sq(bbox.maxLat)},${sq(bbox.maxLng)}&bust=1`
+    const country = countryStore.getCode() ?? 'BG'
+    const url = `/api/ev/stations?country=${country}&bbox=${sq(bbox.minLat)},${sq(bbox.minLng)},${sq(bbox.maxLat)},${sq(bbox.maxLng)}&bust=1`
     logger.ev.info('Force-refreshing stations', { url })
 
     try {
@@ -209,7 +210,7 @@ export const evStore = {
 
     // Snap to 0.05° grid so nearby viewports share the same CDN-cached response
     const sq  = (n: number) => Math.round(n * 20) / 20
-    const url = `/api/ev/stations?bbox=${sq(bbox.minLat)},${sq(bbox.minLng)},${sq(bbox.maxLat)},${sq(bbox.maxLng)}`
+    const url = `/api/ev/stations?country=${currentCountry}&bbox=${sq(bbox.minLat)},${sq(bbox.minLng)},${sq(bbox.maxLat)},${sq(bbox.maxLng)}`
     logger.ev.debug('Fetching stations', { url, version })
 
     try {

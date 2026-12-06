@@ -104,29 +104,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   // Overpass in 4 waves — each wave sends at most 2 queries per server
   // Wave 1: BG + SE  (urlIndex: BG→0,1  SE→2,0)
   const [bgTeslaResult, bgOsmResult, seTeslaResult, seOsmResult] = await Promise.allSettled([
-    fetchTeslaStations(BULGARIA_BBOX, 0),
-    fetchOverpassStations(BULGARIA_BBOX, 1),
-    fetchTeslaStations(SWEDEN_BBOX, 2),
-    fetchOverpassStations(SWEDEN_BBOX, 0),
+    fetchTeslaStations(BULGARIA_BBOX, 0, 'BG'),
+    fetchOverpassStations(BULGARIA_BBOX, 1, 'BG'),
+    fetchTeslaStations(SWEDEN_BBOX, 2, 'SE'),
+    fetchOverpassStations(SWEDEN_BBOX, 0, 'SE'),
   ])
   // Wave 2: FI + NL  (urlIndex: FI→1,2  NL→0,1)
   const [fiTeslaResult, fiOsmResult, nlTeslaResult, nlOsmResult] = await Promise.allSettled([
-    fetchTeslaStations(FINLAND_BBOX, 1),
-    fetchOverpassStations(FINLAND_BBOX, 2),
-    fetchTeslaStations(NETHERLANDS_BBOX, 0),
-    fetchOverpassStations(NETHERLANDS_BBOX, 1),
+    fetchTeslaStations(FINLAND_BBOX, 1, 'FI'),
+    fetchOverpassStations(FINLAND_BBOX, 2, 'FI'),
+    fetchTeslaStations(NETHERLANDS_BBOX, 0, 'NL'),
+    fetchOverpassStations(NETHERLANDS_BBOX, 1, 'NL'),
   ])
   // Wave 3: BE + DE  (urlIndex: BE→2,0  DE→1,2)
   const [beTeslaResult, beOsmResult, deTeslaResult, deOsmResult] = await Promise.allSettled([
-    fetchTeslaStations(BELGIUM_BBOX, 2),
-    fetchOverpassStations(BELGIUM_BBOX, 0),
-    fetchTeslaStations(GERMANY_BBOX, 1),
-    fetchOverpassStations(GERMANY_BBOX, 2),
+    fetchTeslaStations(BELGIUM_BBOX, 2, 'BE'),
+    fetchOverpassStations(BELGIUM_BBOX, 0, 'BE'),
+    fetchTeslaStations(GERMANY_BBOX, 1, 'DE'),
+    fetchOverpassStations(GERMANY_BBOX, 2, 'DE'),
   ])
   // Wave 4: FR  (urlIndex: FR→0,1)
   const [frTeslaResult, frOsmResult] = await Promise.allSettled([
-    fetchTeslaStations(FRANCE_BBOX, 0),
-    fetchOverpassStations(FRANCE_BBOX, 1),
+    fetchTeslaStations(FRANCE_BBOX, 0, 'FR'),
+    fetchOverpassStations(FRANCE_BBOX, 1, 'FR'),
   ])
 
   // Collect OCM + Fines (they've been running in parallel with the Overpass waves)

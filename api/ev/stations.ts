@@ -58,9 +58,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (req.method === 'OPTIONS') { setCacheHeaders(res, 600); res.status(204).end(); return }
   if (req.method !== 'GET')     { res.status(405).json({ error: 'Method not allowed' }); return }
 
-  const bbox      = parseBBox(req.query['bbox'] as string | undefined) ?? BULGARIA_BBOX
-  const qbbox     = quantizeBBox(bbox)
-  const mergedKey = bboxCacheKey('merged', qbbox)
+  const bbox         = parseBBox(req.query['bbox'] as string | undefined) ?? BULGARIA_BBOX
+  const qbbox        = quantizeBBox(bbox)
+  const countryParam = (req.query['country'] as string | undefined)?.toUpperCase() ?? null
+  const mergedKey    = bboxCacheKey(countryParam ? `merged:${countryParam}` : 'merged', qbbox)
   const t0        = Date.now()
   const bust      = req.query['bust'] === '1'  // manual refresh — skip in-memory cache
 
@@ -106,7 +107,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       const syncMeta = await stationDb.getMeta()
       // Cap provider stations at 6000 per request — Tesla browser OOM with more markers.
       // Priority: tesla > ocm > osm (most specific sources first).
-      const filtered = allStations.filter((s) => inBBox(s.lat, s.lng, qbbox))
+      // country filter prevents neighboring-country stations from leaking in (France bbox
+      // overlaps Belgium, Netherlands, Germany — all have EV data in the same Redis key).
+      const filtered = allStations.filter((s) =>
+        inBBox(s.lat, s.lng, qbbox) &&
+        (!countryParam || s.country.toUpperCase() === countryParam)
+      )
       const providerStations = filtered.length > 6000
         ? [
             ...filtered.filter((s) => s.source === 'tesla'),
