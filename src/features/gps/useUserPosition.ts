@@ -15,13 +15,15 @@ import { gpsStore } from './gpsStore'
 import { haversineMeters } from '@/lib/geo'
 import { logger } from '@/lib/logger'
 
-const MIN_MOVE_METERS = 3   // ignore updates < 3 m (GPS noise)
-const MIN_SPEED_MS    = 0.8 // m/s below which heading is suppressed
+const MIN_MOVE_METERS  = 3    // ignore updates < 3 m (GPS noise)
+const MIN_SPEED_MS     = 0.8  // m/s below which heading is suppressed
+const MAX_ACCURACY_M   = 50   // ignore fixes worse than 50 m when we already have a good one
+const GOOD_ACCURACY_M  = 30   // threshold below which we consider the current fix "good"
 
 const WATCH_OPTIONS: PositionOptions = {
   enableHighAccuracy: true,
   timeout: 12_000,
-  maximumAge: 5_000,
+  maximumAge: 1_000,  // was 5 000 — at 120 km/h a 5 s stale fix is 167 m off
 }
 
 export function useUserPosition(): void {
@@ -48,8 +50,16 @@ export function useUserPosition(): void {
         timestamp: raw.timestamp,
       }
 
-      // Suppress sub-noise updates to avoid unnecessary marker redraws
+      // Reject low-accuracy fixes when we already have a good one.
+      // Prevents cellular/WiFi positioning (accuracy 50–500 m) from overwriting
+      // a good GPS fix — common on Tesla MCU3 when network positioning kicks in.
       const last = lastRef.current
+      if (last && last.accuracy <= GOOD_ACCURACY_M && accuracy > MAX_ACCURACY_M) {
+        logger.gps.debug('Skipping low-accuracy fix', { accuracy, lastAccuracy: last.accuracy })
+        return
+      }
+
+      // Suppress sub-noise updates to avoid unnecessary marker redraws
       if (last && haversineMeters([last.lat, last.lng], [lat, lng]) < MIN_MOVE_METERS) {
         return
       }
