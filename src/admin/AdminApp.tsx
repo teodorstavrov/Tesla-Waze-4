@@ -188,6 +188,50 @@ interface AiStats {
   logsTotal: number
 }
 
+// ── Waze direct-fetch diagnostic ────────────────────────────────────────
+function WazeDiag() {
+  const [result, setResult] = useState<string>('')
+  const [busy,   setBusy]   = useState(false)
+
+  async function test() {
+    setBusy(true); setResult('⏳ Тества...')
+    const url =
+      'https://www.waze.com/live-map/api/georss' +
+      '?bottom=42.55&top=42.75&left=23.1&right=23.5&env=row&types=alerts'
+    try {
+      const r = await fetch(url, {
+        headers: { 'Referer': 'https://www.waze.com/', 'Accept': 'application/json' },
+      })
+      if (!r.ok) { setResult(`❌ HTTP ${r.status}`); return }
+      const d = await r.json() as { alerts?: unknown[] }
+      const n = d.alerts?.length ?? 0
+      setResult(`✅ ${n} алерта (CORS OK — директен fetch работи!)`)
+    } catch (e) {
+      setResult(`❌ CORS грешка — ${String(e).slice(0, 80)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      <button
+        onClick={() => { void test() }} disabled={busy}
+        style={{ ...S.btn, width: '100%', fontSize: 11, padding: '6px 10px',
+          background: 'rgba(168,85,247,0.12)', color: '#c084fc',
+          border: '1px solid rgba(168,85,247,0.3)' }}>
+        🟣 Тест: Waze директно от браузър
+      </button>
+      {result && (
+        <div style={{ fontSize: 11, marginTop: 5, color: result.startsWith('✅') ? '#4ade80' : '#f87171',
+          wordBreak: 'break-word' }}>
+          {result}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Dashboard({ secret }: { secret: string }) {
   const [stats,        setStats]        = useState<Stats | null>(null)
   const [events,       setEvents]       = useState<RoadEvent[]>([])
@@ -490,6 +534,7 @@ function Dashboard({ secret }: { secret: string }) {
               ))}
             </div>
             {syncMsg && <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>{syncMsg}</div>}
+            <WazeDiag />
           </div>
         )}
 
