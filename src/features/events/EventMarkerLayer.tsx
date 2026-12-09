@@ -13,7 +13,12 @@ import { EVENT_EMOJI, EVENT_COLORS } from './types.js'
 import { logger } from '@/lib/logger'
 import { isTeslaBrowser } from '@/lib/browser'
 import { getActivePerformanceProfile } from '@/config/performanceProfiles'
+import { gpsStore } from '@/features/gps/gpsStore'
 import type { RoadEvent } from './types.js'
+
+// Keeps markers within this radius of the GPS position in the store regardless of
+// map zoom level — must be larger than the largest alert threshold (800 m for traffic).
+const GPS_GUARD_DEG = 0.009  // ≈ 1 000 m
 
 const NEW_THRESHOLD_MS   = 2 * 60 * 1000
 const WAZE_INTERVAL_MS   = 30_000   // poll Waze every 30 s
@@ -221,10 +226,25 @@ export function EventMarkerLayer() {
       const unsub = eventStore.subscribe(syncMarkers)
       syncMarkers()
 
+      // Expand a map-view bbox to always cover GPS position + GPS_GUARD_DEG.
+      // Prevents markers within alert range from being evicted by a zoomed-in fetch.
+      function _guardedBbox(b: maplibregl.LngLatBounds) {
+        let minLat = b.getSouth(), maxLat = b.getNorth()
+        let minLng = b.getWest(),  maxLng = b.getEast()
+        const pos = gpsStore.getPosition()
+        if (pos) {
+          minLat = Math.min(minLat, pos.lat - GPS_GUARD_DEG)
+          maxLat = Math.max(maxLat, pos.lat + GPS_GUARD_DEG)
+          minLng = Math.min(minLng, pos.lng - GPS_GUARD_DEG)
+          maxLng = Math.max(maxLng, pos.lng + GPS_GUARD_DEG)
+        }
+        return { minLat, minLng, maxLat, maxLng }
+      }
+
       function fetchWaze(): void {
         if (map.getZoom() < WAZE_MIN_ZOOM) return
-        const b = map.getBounds()
-        const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`
+        const { minLat, minLng, maxLat, maxLng } = _guardedBbox(map.getBounds())
+        const bbox = `${minLat},${minLng},${maxLat},${maxLng}`
         fetch(`/api/waze?bbox=${bbox}`)
           .then((r) => r.ok ? r.json() : null)
           .then((data: { events: RoadEvent[] } | null) => {
@@ -234,11 +254,8 @@ export function EventMarkerLayer() {
       }
 
       function fetchCurrent(): void {
-        const b = map.getBounds()
-        eventStore.fetch({
-          minLat: b.getSouth(), minLng: b.getWest(),
-          maxLat: b.getNorth(), maxLng: b.getEast(),
-        })
+        const bbox = _guardedBbox(map.getBounds())
+        eventStore.fetch(bbox)
         fetchWaze()
       }
 

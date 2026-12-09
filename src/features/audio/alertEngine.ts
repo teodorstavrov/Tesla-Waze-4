@@ -120,9 +120,12 @@ function _showToast(type: EventType, eventId: string, text: string, distM: numbe
 
 // eventId → distance at previous scan (for zone-entry detection on ALL types)
 const _prevDistances = new Map<string, number>()
+// eventId → timestamp of last alert fired (prevents GPS-jitter re-triggers)
+const _alertCooldowns = new Map<string, number>()
 // eventId → timestamp of last EventPanel open (separate, shorter cooldown)
 const _panelCooldowns = new Map<string, number>()
 
+const ALERT_COOLDOWN_MS = 4 * 60 * 1000  // re-alert same event at most once per 4 min
 const PANEL_COOLDOWN_MS = 3 * 60 * 1000  // don't re-open panel within 3 min
 const PANEL_TRIGGER_M   = 80             // open panel when first entering 80m zone
 
@@ -159,9 +162,12 @@ function _onPosition(): void {
     // Skip for events the user just reported themselves (90s window).
     // Police: additionally skip if the marker is NOT in the direction of travel.
     if (prevDist > threshold && distM <= threshold && !eventStore.isSelfReported(event.id)) {
+      const lastAlert = _alertCooldowns.get(event.id) ?? 0
+      const cooldownOk = now - lastAlert >= ALERT_COOLDOWN_MS
       if (event.type === 'police' && !_isInDirectionOfTravel(pos, event)) {
         // Police marker is behind or beside the driver — suppress alert
-      } else {
+      } else if (cooldownOk) {
+        _alertCooldowns.set(event.id, now)
         const text = _alertText(event.type)
         logger.audio.info('Proximity alert (zone entry)', { type: event.type, distM: Math.round(distM) })
         audioManager.beep(event.type === 'police' ? 600 : 880, event.type === 'police' ? 200 : 100)
@@ -209,6 +215,7 @@ function _onPosition(): void {
     for (const id of _prevDistances.keys()) {
       if (!activeIds.has(id)) {
         _prevDistances.delete(id)
+        _alertCooldowns.delete(id)
         _panelCooldowns.delete(id)
       }
     }

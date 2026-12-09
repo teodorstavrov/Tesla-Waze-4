@@ -4,6 +4,14 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-09 (2)
+
+- **fix(alerts): маркерите вече не изчезват при получена нотификация** — `EventMarkerLayer` разширява fetch bbox с `GPS_GUARD_DEG = 0.009° (~1 000м)` около GPS позицията при всеки fetch. Преди: при зумиране новият bbox не включваше маркера на 450м → `eventStore.fetch()` го изтриваше → иконата изчезваше точно след нотификацията. Сега fetch-ът винаги покрива поне 1 000м около водача (по-голямо от максималния праг 800м за traffic).
+
+- **fix(alerts): 4-минутен cooldown срещу GPS jitter re-trigger** — добавена `_alertCooldowns` карта в `alertEngine.ts`. GPS jitter можеше да накара позицията да трепти около прага и да задейства звука многократно в рамките на 300м. Вече всеки маркер може да генерира алерт най-много веднъж на 4 минути.
+
+- **feat(waze): +N потвърждения badge от Waze nThumbsUp** — `api/waze.ts` вече предава `nThumbsUp` от Waze в `confirms` полето. Лилавите Waze маркери показват синьото кръгче с брой потвърждения идентично на teslanav.com стила.
+
 ## 2026-12-09
 
 - **fix(waze): смяна на upstream от Waze директно → teslanav.com** — Waze блокира Vercel, Cloudflare и AWS datacenter IP-та с 403. teslanav.com е публичен proxy с non-datacenter IP, връща идентичен `{alerts:[...]}` формат. `api/waze.ts` вече вика `https://teslanav.com/api/waze?left=&right=&bottom=&top=` вместо `www.waze.com/live-map/api/georss`. Целият parsing код е непроменен. Cloudflare Worker от `tesradar-waze.workers.dev` вече не е нужен.
