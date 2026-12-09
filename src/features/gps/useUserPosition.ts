@@ -17,8 +17,11 @@ import { logger } from '@/lib/logger'
 
 const MIN_MOVE_METERS  = 3    // ignore updates < 3 m (GPS noise)
 const MIN_SPEED_MS     = 0.8  // m/s below which heading is suppressed
-const MAX_ACCURACY_M   = 50   // ignore fixes worse than 50 m when we already have a good one
-const GOOD_ACCURACY_M  = 30   // threshold below which we consider the current fix "good"
+// Only block a new fix if it is dramatically worse (10×) than current AND over 200 m.
+// The old 50 m hard threshold caused cellular/WiFi fake-accurate fixes (20 m reported,
+// 200 m actual error) to permanently block real GPS corrections on Tesla MCU3.
+const ACCURACY_BLOCK_RATIO = 10   // new fix must be this many times worse to get blocked
+const ACCURACY_BLOCK_MIN_M = 200  // …and also worse than this absolute threshold
 
 const WATCH_OPTIONS: PositionOptions = {
   enableHighAccuracy: true,
@@ -50,12 +53,17 @@ export function useUserPosition(): void {
         timestamp: raw.timestamp,
       }
 
-      // Reject low-accuracy fixes when we already have a good one.
-      // Prevents cellular/WiFi positioning (accuracy 50–500 m) from overwriting
-      // a good GPS fix — common on Tesla MCU3 when network positioning kicks in.
+      // Block a new fix only when it is dramatically worse than current (10× AND >200 m).
+      // Prevents 50–500 m cellular/WiFi fixes from replacing a good GPS fix on Tesla MCU3,
+      // while still allowing GPS to correct a fake-accurate network fix (which reports
+      // 20 m but is actually 100–200 m off — the old 50 m hard threshold blocked this).
       const last = lastRef.current
-      if (last && last.accuracy <= GOOD_ACCURACY_M && accuracy > MAX_ACCURACY_M) {
-        logger.gps.debug('Skipping low-accuracy fix', { accuracy, lastAccuracy: last.accuracy })
+      if (
+        last &&
+        accuracy > last.accuracy * ACCURACY_BLOCK_RATIO &&
+        accuracy > ACCURACY_BLOCK_MIN_M
+      ) {
+        logger.gps.debug('Skipping degraded fix', { accuracy, lastAccuracy: last.accuracy })
         return
       }
 
