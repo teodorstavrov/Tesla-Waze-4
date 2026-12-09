@@ -136,7 +136,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   const pin  = generatePin()
-  const user: TesRadarUser = { name, email, teslaModel, country, pin, createdAt: Date.now(), marketing }
+
+  // Registering again with the same email just re-sends a PIN. Keep the first
+  // registration date: the admin panel and the email course schedule rely on it.
+  const previous  = await redis.get<TesRadarUser>(`user:${email}`)
+  const createdAt = previous?.createdAt && Number.isFinite(Number(previous.createdAt)) ? Number(previous.createdAt) : Date.now()
+
+  const user: TesRadarUser = { name, email, teslaModel, country, pin, createdAt, marketing }
 
   await redis.set(`user:${email}`, user)
 
