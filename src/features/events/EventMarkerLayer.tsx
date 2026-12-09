@@ -188,8 +188,24 @@ export function EventMarkerLayer() {
     function init(map: maplibregl.Map): () => void {
       const registry = registryRef.current
 
+      function _applySelectedStyle(id: string | null): void {
+        for (const [mid, marker] of registry) {
+          const inner = marker.getElement()?.querySelector<HTMLElement>('.marker-scale-wrap')
+          if (!inner) continue
+          if (mid === id) {
+            inner.style.transform = 'scale(1.7)'
+            inner.style.zIndex    = '10'
+            inner.style.filter    = 'drop-shadow(0 0 8px rgba(255,200,0,0.9))'
+          } else {
+            inner.style.transform = ''
+            inner.style.zIndex    = ''
+            inner.style.filter    = ''
+          }
+        }
+      }
+
       function syncMarkers(): void {
-        const { events } = eventStore.getState()
+        const { events, selectedEvent } = eventStore.getState()
         const incoming = new Set(events.map((e) => e.id))
 
         for (const [id, marker] of registry) {
@@ -223,8 +239,20 @@ export function EventMarkerLayer() {
         }
       }
 
-      const unsub = eventStore.subscribe(syncMarkers)
-      syncMarkers()
+      let _lastSelectedId: string | null = null
+
+      function syncAndHighlight(): void {
+        syncMarkers()
+        const { selectedEvent } = eventStore.getState()
+        const selId = selectedEvent?.id ?? null
+        if (selId !== _lastSelectedId) {
+          _lastSelectedId = selId
+          _applySelectedStyle(selId)
+        }
+      }
+
+      const unsub = eventStore.subscribe(syncAndHighlight)
+      syncAndHighlight()
 
       // Expand a map-view bbox to always cover GPS position + GPS_GUARD_DEG.
       // Prevents markers within alert range from being evicted by a zoomed-in fetch.
