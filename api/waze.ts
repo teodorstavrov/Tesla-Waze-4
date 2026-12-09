@@ -27,7 +27,7 @@ function _mapType(type: string): EventType | null {
     case 'POLICE':      return 'police'
     case 'ACCIDENT':    return 'accident'
     case 'HAZARD':      return 'hazard'
-    case 'JAM':         return 'traffic'
+    case 'JAM':         return null
     case 'ROAD_CLOSED': return 'construction'
     default:            return null
   }

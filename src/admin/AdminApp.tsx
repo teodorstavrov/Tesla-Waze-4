@@ -1666,6 +1666,7 @@ function AdminMap({ events, userStations, comments, meetups, visitors, addMode, 
   const visitorLayerRef     = useRef<L.CircleMarker[]>([])
   const coverageLayersRef   = useRef<L.Layer[]>([])
   const sectionsLayerRef    = useRef<L.Layer[]>([])
+  const liveWazeMarkersRef  = useRef<L.Marker[]>([])
   const visitorsRef         = useRef<VisitorInfo[]>(visitors)
   const [mapReady, setMapReady] = useState(false)
   const addModeRef          = useRef(addMode)
@@ -1723,8 +1724,64 @@ function AdminMap({ events, userStations, comments, meetups, visitors, addMode, 
       visitorLayerRef.current = []
       sectionsLayerRef.current.forEach((l) => l.remove())
       sectionsLayerRef.current = []
+      liveWazeMarkersRef.current.forEach((m) => m.remove())
+      liveWazeMarkersRef.current = []
     }
   }, [])
+
+  // Live Waze markers (purple, read-only) — auto-load on ready, refresh on moveend + every 60s
+  useEffect(() => {
+    if (!mapReady) return
+    const map = mapRef.current
+    if (!map) return
+
+    function fetchWaze() {
+      void import('leaflet').then((Lm) => {
+        const L = Lm.default
+        const b = map!.getBounds()
+        const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`
+        fetch(`/api/waze?bbox=${bbox}`)
+          .then((r) => r.ok ? r.json() as Promise<{ events: RoadEvent[] }> : null)
+          .then((data) => {
+            if (!data?.events) return
+            liveWazeMarkersRef.current.forEach((m) => m.remove())
+            liveWazeMarkersRef.current = []
+            for (const ev of data.events) {
+              const icon = L.divIcon({
+                className: '',
+                html: `<div style="
+                  width:28px;height:28px;border-radius:50%;
+                  background:rgba(168,85,247,0.2);border:2px solid #a855f7;
+                  display:flex;align-items:center;justify-content:center;
+                  font-size:14px;line-height:1;
+                  box-shadow:0 2px 8px rgba(168,85,247,0.5);
+                ">${eventEmoji(ev.type)}</div>`,
+                iconSize: [28, 28], iconAnchor: [14, 14],
+              })
+              const marker = L.marker([ev.lat, ev.lng], { icon }).addTo(map!)
+              const street = ev.description?.startsWith('wazesync:') ? ev.description.slice(9) : (ev.description ?? '')
+              marker.bindPopup(
+                `<div style="min-width:140px">
+                  <div style="font-weight:800;margin-bottom:4px;color:#a855f7">🟣 Waze Live</div>
+                  <div style="font-size:12px;color:#555">${ev.type}${street ? ` · ${street}` : ''}</div>
+                  <div style="font-size:11px;color:#888;margin-top:3px">${new Date(ev.reportedAt).toLocaleString('bg-BG', { timeStyle: 'short' })}</div>
+                  <div style="font-size:10px;color:#666;margin-top:2px">Не се записва в Redis</div>
+                </div>`, { maxWidth: 200 })
+              liveWazeMarkersRef.current.push(marker)
+            }
+          })
+          .catch(() => {})
+      })
+    }
+
+    fetchWaze()
+    map.on('moveend', fetchWaze)
+    const iv = setInterval(fetchWaze, 60_000)
+    return () => {
+      map.off('moveend', fetchWaze)
+      clearInterval(iv)
+    }
+  }, [mapReady])
 
   // Sync cursor style when addMode changes
   useEffect(() => {

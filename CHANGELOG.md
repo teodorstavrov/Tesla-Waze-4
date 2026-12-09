@@ -6,6 +6,10 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-09
 
+- **feat(waze): изключване на JAM/traffic от Waze proxy** — `api/waze.ts` вече не преобразува `JAM` алерти — `_mapType('JAM')` връща `null` и те се пропускат. Tesla навигацията разполага с Waze трафик данни директно; дублирането е ненужно. Останалите типове (police, accident, hazard, construction) се запазват.
+
+- **feat(admin): 🟣 Waze Live бутон в админ картата** — нов toggle бутон горе вдясно на картата (`AdminApp.tsx`). При активиране прави fetch към `/api/waze` с bbox-а на текущия изглед и рисува лилави маркери (read-only, без delete/edit) за всички Waze алерти в зоната. Маркерите са ephemeral — не се записват в Redis и се изчистват при изключване на toggle-а. Показва улица и час в popup-а.
+
 - **feat(waze): live Waze алерти в реално време** — нов `api/waze.ts` Vercel serverless proxy към официалния Waze georss endpoint. Данните се обновяват на **30 секунди** (вместо стария cron). Работи навсякъде (не само предефинирани градове). In-memory 60s cache — **без Redis, нулева допълнителна цена**. `eventStore.mergeWazeEvents()` заменя старите Waze маркери с нови при всеки poll, dedup-ва срещу user-репортнати. Поддържани типове: полиция, катастрофа, опасност, задръстване, затворен път. Zoom < 10 → fetch не се прави (твърде голям bbox).
 
 - **feat(events): Waze-style +N badge на иконките на маркерите за брой потвърждения** — при наличие на поне едно потвърждение, горе вдясно на иконката на маркера се появява синьо кръгче с `+N` (бял текст, бяла рамка, сянка) — идентично на Waze стила на аватара. При наличие на отричания se запазва червен `✗N` pill. Badge-ът се обновява в реално време при confirm/deny без рестарт на маркера (`EventMarkerLayer.tsx`).
