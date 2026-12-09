@@ -92,10 +92,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       signal: AbortSignal.timeout(8_000),
     })
 
-    if (!wazeRes.ok) throw new Error(`Waze HTTP ${wazeRes.status}`)
+    if (!wazeRes.ok) {
+      console.error(`[waze] HTTP ${wazeRes.status} for bbox ${key}`)
+      throw new Error(`Waze HTTP ${wazeRes.status}`)
+    }
 
     const data = await wazeRes.json() as { alerts?: WazeAlert[] }
     const alerts = data.alerts ?? []
+    console.log(`[waze] bbox=${key} alerts=${alerts.length}`)
 
     const events: RoadEvent[] = []
     for (const a of alerts) {
