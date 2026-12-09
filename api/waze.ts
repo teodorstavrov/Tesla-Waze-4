@@ -1,12 +1,13 @@
 // ─── GET /api/waze — live Waze alerts proxy (Edge Function) ─────────────
 //
-// Edge runtime → runs on Vercel's edge network (not AWS), different IPs.
-// CDN caches the response for 60s via Cache-Control s-maxage.
+// Routes through teslanav.com which proxies Waze from a non-datacenter IP.
+// Waze blocks AWS/Cloudflare IPs; teslanav.com does not get blocked.
+// Same response format: {alerts:[...]} → normalized RoadEvent[].
 //
 // Flow:
-//   1. CDN cache hit → 0 Waze calls
-//   2. fetch Waze georss → normalize → respond
-//   3. Waze unavailable → return empty []
+//   1. CDN cache hit → 0 upstream calls
+//   2. fetch teslanav.com/api/waze → normalize → respond
+//   3. upstream unavailable → return empty []
 
 export const config = { runtime: 'edge' }
 
@@ -53,26 +54,21 @@ export default async function handler(req: Request): Promise<Response> {
   const bbox = _parseBBox(url.searchParams.get('bbox'))
             ?? { minLat: 41.2, minLng: 22.4, maxLat: 44.2, maxLng: 28.6 }
 
-  const centerLng = (bbox.minLng + bbox.maxLng) / 2
-  const env = centerLng >= -170 && centerLng <= -30 ? 'na' : 'row'
-
-  const wazeUrl =
-    `https://www.waze.com/live-map/api/georss` +
-    `?bottom=${bbox.minLat}&top=${bbox.maxLat}&left=${bbox.minLng}&right=${bbox.maxLng}` +
-    `&env=${env}&types=alerts`
+  const proxyUrl =
+    `https://teslanav.com/api/waze` +
+    `?left=${bbox.minLng}&right=${bbox.maxLng}&bottom=${bbox.minLat}&top=${bbox.maxLat}`
 
   try {
-    const wazeRes = await fetch(wazeUrl, {
+    const wazeRes = await fetch(proxyUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
         'Accept':     'application/json',
-        'Referer':    'https://www.waze.com/',
       },
       signal: AbortSignal.timeout(8_000),
     })
 
     if (!wazeRes.ok) {
-      console.error(`[waze] HTTP ${wazeRes.status}`)
+      console.error(`[waze] teslanav HTTP ${wazeRes.status}`)
       return new Response(JSON.stringify({ events: [], _status: wazeRes.status }), {
         status: 200,
         headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -81,7 +77,7 @@ export default async function handler(req: Request): Promise<Response> {
 
     const data   = await wazeRes.json() as { alerts?: WazeAlert[] }
     const alerts = data.alerts ?? []
-    console.log(`[waze] alerts=${alerts.length}`)
+    console.log(`[waze] teslanav alerts=${alerts.length}`)
 
     const events = []
     for (const a of alerts) {
@@ -110,7 +106,7 @@ export default async function handler(req: Request): Promise<Response> {
       },
     })
   } catch (err) {
-    console.error(`[waze] error:`, err)
+    console.error(`[waze] teslanav error:`, err)
     return new Response(JSON.stringify({ events: [], _error: String(err) }), {
       status: 200,
       headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },

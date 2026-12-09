@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-09
 
+- **fix(waze): смяна на upstream от Waze директно → teslanav.com** — Waze блокира Vercel, Cloudflare и AWS datacenter IP-та с 403. teslanav.com е публичен proxy с non-datacenter IP, връща идентичен `{alerts:[...]}` формат. `api/waze.ts` вече вика `https://teslanav.com/api/waze?left=&right=&bottom=&top=` вместо `www.waze.com/live-map/api/georss`. Целият parsing код е непроменен. Cloudflare Worker от `tesradar-waze.workers.dev` вече не е нужен.
+
 - **feat(waze): изключване на JAM/traffic от Waze proxy** — `api/waze.ts` вече не преобразува `JAM` алерти — `_mapType('JAM')` връща `null` и те се пропускат. Tesla навигацията разполага с Waze трафик данни директно; дублирането е ненужно. Останалите типове (police, accident, hazard, construction) се запазват.
 
 - **feat(admin): 🟣 Waze Live бутон в админ картата** — нов toggle бутон горе вдясно на картата (`AdminApp.tsx`). При активиране прави fetch към `/api/waze` с bbox-а на текущия изглед и рисува лилави маркери (read-only, без delete/edit) за всички Waze алерти в зоната. Маркерите са ephemeral — не се записват в Redis и се изчистват при изключване на toggle-а. Показва улица и час в popup-а.
