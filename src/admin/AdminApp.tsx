@@ -188,26 +188,22 @@ interface AiStats {
   logsTotal: number
 }
 
-// ── Waze direct-fetch diagnostic ────────────────────────────────────────
+// ── Waze proxy diagnostic ────────────────────────────────────────────────
 function WazeDiag() {
   const [result, setResult] = useState<string>('')
   const [busy,   setBusy]   = useState(false)
 
   async function test() {
-    setBusy(true); setResult('⏳ Тества...')
-    const url =
-      'https://www.waze.com/live-map/api/georss' +
-      '?bottom=42.55&top=42.75&left=23.1&right=23.5&env=row&types=alerts'
+    setBusy(true); setResult('⏳ Тества proxy...')
     try {
-      const r = await fetch(url, {
-        headers: { 'Referer': 'https://www.waze.com/', 'Accept': 'application/json' },
-      })
-      if (!r.ok) { setResult(`❌ HTTP ${r.status}`); return }
-      const d = await r.json() as { alerts?: unknown[] }
-      const n = d.alerts?.length ?? 0
-      setResult(`✅ ${n} алерта (CORS OK — директен fetch работи!)`)
+      const r = await fetch('/api/waze?bbox=42.55,23.1,42.75,23.5')
+      const d = await r.json() as { events?: unknown[]; _status?: number; _error?: string }
+      if (d._error)  { setResult(`❌ Грешка: ${d._error.slice(0, 100)}`); return }
+      if (d._status) { setResult(`❌ Waze HTTP ${d._status} (IP блокиран)`); return }
+      const n = d.events?.length ?? 0
+      setResult(n > 0 ? `✅ ${n} алерта — Waze proxy работи!` : `⚠️ 0 алерта (proxy OK, но Waze е празна в момента)`)
     } catch (e) {
-      setResult(`❌ CORS грешка — ${String(e).slice(0, 80)}`)
+      setResult(`❌ ${String(e).slice(0, 100)}`)
     } finally {
       setBusy(false)
     }
@@ -220,10 +216,11 @@ function WazeDiag() {
         style={{ ...S.btn, width: '100%', fontSize: 11, padding: '6px 10px',
           background: 'rgba(168,85,247,0.12)', color: '#c084fc',
           border: '1px solid rgba(168,85,247,0.3)' }}>
-        🟣 Тест: Waze директно от браузър
+        🟣 Тест Waze proxy
       </button>
       {result && (
-        <div style={{ fontSize: 11, marginTop: 5, color: result.startsWith('✅') ? '#4ade80' : '#f87171',
+        <div style={{ fontSize: 11, marginTop: 5,
+          color: result.startsWith('✅') ? '#4ade80' : result.startsWith('⚠') ? '#fbbf24' : '#f87171',
           wordBreak: 'break-word' }}>
           {result}
         </div>

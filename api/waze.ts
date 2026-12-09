@@ -1,17 +1,14 @@
-// ─── GET /api/waze — live Waze alerts proxy ────────────────────────────
+// ─── GET /api/waze — live Waze alerts proxy (Edge Function) ─────────────
 //
-// Proxies the unofficial Waze georss endpoint. No Redis — in-memory only.
-// 60 s cache per bbox keeps costs at zero even with many concurrent users.
+// Edge runtime → runs on Vercel's edge network (not AWS), different IPs.
+// CDN caches the response for 60s via Cache-Control s-maxage.
 //
 // Flow:
-//   1. in-memory cache hit (60 s) → serve immediately, 0 Waze calls
-//   2. fetch Waze georss → normalize to RoadEvent[] → cache → serve
-//   3. Waze unavailable → return stale cache or empty []
+//   1. CDN cache hit → 0 Waze calls
+//   2. fetch Waze georss → normalize → respond
+//   3. Waze unavailable → return empty []
 
-import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { parseBBox, BULGARIA_BBOX } from './_lib/utils/bbox.js'
-import { setCacheHeaders } from './_lib/cache/headers.js'
-import type { RoadEvent, EventType } from './_lib/events/types.js'
+export const config = { runtime: 'edge' }
 
 interface WazeAlert {
   uuid:      string
@@ -21,6 +18,8 @@ interface WazeAlert {
   pubMillis: number
   street?:   string
 }
+
+type EventType = 'police' | 'accident' | 'hazard' | 'traffic' | 'construction'
 
 function _mapType(type: string): EventType | null {
   switch (type) {
@@ -33,47 +32,27 @@ function _mapType(type: string): EventType | null {
   }
 }
 
-// Round to 0.1° grid so nearby viewports share the same cache slot
-function _cacheKey(bbox: { minLat: number; minLng: number; maxLat: number; maxLng: number }): string {
-  const r = (n: number) => Math.round(n * 10) / 10
-  return `${r(bbox.minLat)},${r(bbox.minLng)},${r(bbox.maxLat)},${r(bbox.maxLng)}`
+function _parseBBox(s: string | null) {
+  if (!s) return null
+  const p = s.split(',').map(Number)
+  if (p.length !== 4 || p.some(isNaN)) return null
+  return { minLat: p[0]!, minLng: p[1]!, maxLat: p[2]!, maxLng: p[3]! }
 }
 
-const _cache = new Map<string, { events: RoadEvent[]; expiresAt: number }>()
-const CACHE_TTL_MS = 60_000
-
-const _rl = new Map<string, { count: number; resetAt: number }>()
-function _rateLimit(ip: string): boolean {
-  const now = Date.now()
-  const e = _rl.get(ip)
-  if (!e || now > e.resetAt) { _rl.set(ip, { count: 1, resetAt: now + 60_000 }); return true }
-  if (e.count >= 60) return false
-  e.count++
-  return true
+const CORS = {
+  'Access-Control-Allow-Origin':  '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
-  res.setHeader('Access-Control-Allow-Origin', '*')
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS')
-
-  if (req.method === 'OPTIONS') { res.status(204).end(); return }
-  if (req.method !== 'GET')    { res.status(405).json({ error: 'Method not allowed' }); return }
-
-  const ip = (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ?? 'unknown'
-  if (!_rateLimit(ip)) { res.status(429).json({ error: 'Too many requests' }); return }
-
-  const bbox = parseBBox(req.query['bbox'] as string | undefined) ?? BULGARIA_BBOX
-  const key  = _cacheKey(bbox)
-  const now  = Date.now()
-
-  const cached = _cache.get(key)
-  if (cached && cached.expiresAt > now) {
-    setCacheHeaders(res, 60, 120)
-    res.status(200).json({ events: cached.events })
-    return
+export default async function handler(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: CORS })
   }
 
-  // Waze uses env=na for North America, env=row for the rest of the world
+  const url  = new URL(req.url)
+  const bbox = _parseBBox(url.searchParams.get('bbox'))
+            ?? { minLat: 41.2, minLng: 22.4, maxLat: 44.2, maxLng: 28.6 }
+
   const centerLng = (bbox.minLng + bbox.maxLng) / 2
   const env = centerLng >= -170 && centerLng <= -30 ? 'na' : 'row'
 
@@ -93,15 +72,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     })
 
     if (!wazeRes.ok) {
-      console.error(`[waze] HTTP ${wazeRes.status} for bbox ${key}`)
-      throw new Error(`Waze HTTP ${wazeRes.status}`)
+      console.error(`[waze] HTTP ${wazeRes.status}`)
+      return new Response(JSON.stringify({ events: [], _status: wazeRes.status }), {
+        status: 200,
+        headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+      })
     }
 
-    const data = await wazeRes.json() as { alerts?: WazeAlert[] }
+    const data   = await wazeRes.json() as { alerts?: WazeAlert[] }
     const alerts = data.alerts ?? []
-    console.log(`[waze] bbox=${key} alerts=${alerts.length}`)
+    console.log(`[waze] alerts=${alerts.length}`)
 
-    const events: RoadEvent[] = []
+    const events = []
     for (const a of alerts) {
       const type = _mapType(a.type)
       if (!type) continue
@@ -110,7 +92,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         type,
         lat:         a.location.y,
         lng:         a.location.x,
-        // wazesync: prefix tells EventPanel to hide this as a description
         description: a.street ? `wazesync:${a.street}` : null,
         reportedAt:  new Date(a.pubMillis).toISOString(),
         expiresAt:   new Date(a.pubMillis + 2 * 60 * 60 * 1000).toISOString(),
@@ -120,18 +101,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       })
     }
 
-    _cache.set(key, { events, expiresAt: now + CACHE_TTL_MS })
-    setCacheHeaders(res, 60, 120)
-    res.status(200).json({ events })
-  } catch {
-    // Stale fallback — keep old Waze data visible if fetch fails
-    const stale = _cache.get(key)
-    if (stale) {
-      setCacheHeaders(res, 30, 60)
-      res.status(200).json({ events: stale.events })
-      return
-    }
-    setCacheHeaders(res, 0)
-    res.status(200).json({ events: [] })
+    return new Response(JSON.stringify({ events }), {
+      status: 200,
+      headers: {
+        ...CORS,
+        'Content-Type':  'application/json',
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=120',
+      },
+    })
+  } catch (err) {
+    console.error(`[waze] error:`, err)
+    return new Response(JSON.stringify({ events: [], _error: String(err) }), {
+      status: 200,
+      headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    })
   }
 }
