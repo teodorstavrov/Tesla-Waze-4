@@ -15,7 +15,9 @@ import { isTeslaBrowser } from '@/lib/browser'
 import { getActivePerformanceProfile } from '@/config/performanceProfiles'
 import type { RoadEvent } from './types.js'
 
-const NEW_THRESHOLD_MS = 2 * 60 * 1000
+const NEW_THRESHOLD_MS   = 2 * 60 * 1000
+const WAZE_INTERVAL_MS   = 30_000   // poll Waze every 30 s
+const WAZE_MIN_ZOOM      = 10       // skip Waze fetch when zoomed too far out
 
 // ── Vote badge (confirms +N bubble / denies ✗ pill) ──────────────────────────
 
@@ -219,12 +221,25 @@ export function EventMarkerLayer() {
       const unsub = eventStore.subscribe(syncMarkers)
       syncMarkers()
 
+      function fetchWaze(): void {
+        if (map.getZoom() < WAZE_MIN_ZOOM) return
+        const b = map.getBounds()
+        const bbox = `${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`
+        fetch(`/api/waze?bbox=${bbox}`)
+          .then((r) => r.ok ? r.json() : null)
+          .then((data: { events: RoadEvent[] } | null) => {
+            if (data?.events) eventStore.mergeWazeEvents(data.events)
+          })
+          .catch(() => { /* non-fatal — keep existing Waze markers */ })
+      }
+
       function fetchCurrent(): void {
         const b = map.getBounds()
         eventStore.fetch({
           minLat: b.getSouth(), minLng: b.getWest(),
           maxLat: b.getNorth(), maxLng: b.getEast(),
         })
+        fetchWaze()
       }
 
       function onMoveEnd(): void {
@@ -237,13 +252,16 @@ export function EventMarkerLayer() {
 
       // Periodic refresh every 2 min — ensures new cron-added markers appear
       // even when the map is static (parked car, desktop viewer).
-      const pollInterval = setInterval(fetchCurrent, 2 * 60 * 1000)
+      const pollInterval  = setInterval(fetchCurrent, 2 * 60 * 1000)
+      // Waze-only refresh every 30 s — keeps live traffic/police alerts current
+      const wazeInterval  = setInterval(fetchWaze, WAZE_INTERVAL_MS)
 
       fetchCurrent()
 
       return () => {
         if (moveTimer) clearTimeout(moveTimer)
         clearInterval(pollInterval)
+        clearInterval(wazeInterval)
         map.off('moveend', onMoveEnd)
         unsub()
         for (const m of registry.values()) m.remove()
