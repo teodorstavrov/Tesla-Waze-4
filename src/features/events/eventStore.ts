@@ -3,9 +3,10 @@
 // Events have short TTLs (~1-4h) so stale threshold is 60s (much shorter than EV).
 
 import type { RoadEvent, EventType } from './types.js'
-import { DEDUP_RADIUS_M } from './types.js'
 import { haversineMeters } from '@/lib/geo'
 import { logger } from '@/lib/logger'
+
+const WAZE_DEDUP_M = 100  // skip Waze alert if same-type user event exists within 100 m
 
 const STALE_MS = 10 * 60 * 1000  // 10 min — events change rarely; big Redis saving
 
@@ -209,7 +210,7 @@ export const eventStore = {
     const fresh = incoming.filter((w) =>
       !_deniedIds.has(w.id) &&
       !userEvents.some(
-        (u) => u.type === w.type && haversineMeters([u.lat, u.lng], [w.lat, w.lng]) < DEDUP_RADIUS_M
+        (u) => u.type === w.type && haversineMeters([u.lat, u.lng], [w.lat, w.lng]) < WAZE_DEDUP_M
       )
     )
     _state = { ..._state, events: [...userEvents, ...fresh] }
