@@ -199,6 +199,22 @@ export function EventPanel() {
               </div>
             )}
 
+            {/* Confirm count — always visible when at least one confirmation */}
+            {event.confirms > 0 && (
+              <div style={{
+                display: 'flex', alignItems: 'center', gap: 5,
+                fontSize: 11,
+                color: (isDark || isGta) ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.6)',
+              }}>
+                <span style={{ fontSize: 13 }}>👍</span>
+                <span>
+                  {event.confirms === 1
+                    ? '1 потвърждение'
+                    : `${event.confirms} потвърждения`}
+                </span>
+              </div>
+            )}
+
             {/* Deny progress bar */}
             {denies > 0 && (
               <div>
