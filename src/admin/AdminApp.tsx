@@ -196,7 +196,7 @@ function WazeDiag() {
   async function test() {
     setBusy(true); setResult('⏳ Тества proxy...')
     try {
-      const r = await fetch('/api/waze?bbox=42.55,23.1,42.75,23.5')
+      const r = await fetch('/api/waze?bbox=43.17,27.83,43.29,27.97')
       const d = await r.json() as { events?: unknown[]; _status?: number; _error?: string }
       if (d._error)  { setResult(`❌ Грешка: ${d._error.slice(0, 100)}`); return }
       if (d._status) { setResult(`❌ Waze HTTP ${d._status} (IP блокиран)`); return }
@@ -216,7 +216,7 @@ function WazeDiag() {
         style={{ ...S.btn, width: '100%', fontSize: 11, padding: '6px 10px',
           background: 'rgba(168,85,247,0.12)', color: '#c084fc',
           border: '1px solid rgba(168,85,247,0.3)' }}>
-        🟣 Тест Waze proxy
+        🟣 Тест Waze (via teslanav.com)
       </button>
       {result && (
         <div style={{ fontSize: 11, marginTop: 5,
