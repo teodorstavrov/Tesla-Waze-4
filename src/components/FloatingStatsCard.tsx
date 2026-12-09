@@ -15,6 +15,8 @@ import { teslaVehicleStore } from '@/features/tesla/teslaVehicleStore'
 import { teslaPoller } from '@/features/tesla/teslaPoller'
 import { t, langStore } from '@/lib/locale'
 import { isPhone } from '@/lib/browser'
+import { getMap } from '@/components/MapShell'
+import type { RoadEvent } from '@/features/events/types'
 
 export function FloatingStatsCard() {
   useSyncExternalStore(langStore.subscribe, langStore.getLang, langStore.getLang)
@@ -58,11 +60,36 @@ export function FloatingStatsCard() {
     () => filterStore.getFilteredStations().length,
     () => 0,
   )
-  const eventCount = useSyncExternalStore(
+  const allEvents = useSyncExternalStore(
     eventStore.subscribe.bind(eventStore),
-    () => eventStore.getState().events.length,
-    () => 0,
+    () => eventStore.getState().events,
+    () => [] as RoadEvent[],
   )
+
+  // Track map viewport so the counter shows events visible on screen, not all GPS-guard fetched ones
+  const [bounds, setBounds] = useState<{ s: number; n: number; w: number; e: number } | null>(null)
+  useEffect(() => {
+    let raf: number
+    let cleanup: (() => void) | undefined
+    function tryAttach() {
+      const map = getMap()
+      if (!map) { raf = requestAnimationFrame(tryAttach); return }
+      function update() {
+        const b = map.getBounds()
+        setBounds({ s: b.getSouth(), n: b.getNorth(), w: b.getWest(), e: b.getEast() })
+      }
+      update()
+      map.on('moveend', update)
+      map.on('zoomend', update)
+      cleanup = () => { map.off('moveend', update); map.off('zoomend', update) }
+    }
+    tryAttach()
+    return () => { cancelAnimationFrame(raf); cleanup?.() }
+  }, [])
+
+  const eventCount = bounds
+    ? allEvents.filter(e => e.lat >= bounds.s && e.lat <= bounds.n && e.lng >= bounds.w && e.lng <= bounds.e).length
+    : allEvents.length
   const gpsPos = useSyncExternalStore(
     gpsStore.onPosition.bind(gpsStore),
     () => gpsStore.getPosition(),

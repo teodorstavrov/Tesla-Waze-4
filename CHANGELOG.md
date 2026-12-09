@@ -4,6 +4,10 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-09 (4)
+
+- **fix(ui): брояч МАРКЕРИ показва само видимите в viewport маркери** — `FloatingStatsCard` вече брои events само в текущия map viewport вместо всички в store-а. Преди: `eventStore.fetch()` използва GPS-guard разширен bbox (±2km около GPS), зареждайки events извън visible area → брояча показваше 25 но на картата се виждаше само 1. Сега брояча се обновява при `moveend`/`zoomend` и съвпада с това, което потребителят вижда.
+
 ## 2026-12-09 (3)
 
 - **fix(waze): не изчиствай Waze маркери при upstream грешка** — `fetchWaze()` в `EventMarkerLayer` вече пропуска `mergeWazeEvents()` когато `/api/waze` върне `_status` (teslanav.com 400/5xx). Преди: временна грешка от teslanav.com изчистваше всички Waze маркери от картата. Сега: при грешка старите маркери остават до следващия успешен fetch.
