@@ -17,9 +17,9 @@ import type { RoadEvent } from './types.js'
 
 const NEW_THRESHOLD_MS = 2 * 60 * 1000
 
-// ── Vote badge (confirms ✓ / denies ✗) ───────────────────────────────────────
+// ── Vote badge (confirms +N bubble / denies ✗ pill) ──────────────────────────
 
-const _PILL_BASE = [
+const _DENY_PILL = [
   'display:inline-flex',
   'align-items:center',
   'justify-content:center',
@@ -33,20 +33,39 @@ const _PILL_BASE = [
   'min-width:14px',
 ].join(';')
 
+// Waze-style "+N" confirm bubble — blue circle, white text
+const _CONFIRM_BUBBLE = [
+  'display:inline-flex',
+  'align-items:center',
+  'justify-content:center',
+  'border-radius:50%',
+  'width:16px',
+  'height:16px',
+  'font-size:8px',
+  'font-weight:900',
+  'line-height:1',
+  'white-space:nowrap',
+  'font-family:system-ui,sans-serif',
+  'background:#2563eb',
+  'color:#fff',
+  'border:1.5px solid #fff',
+  'box-shadow:0 1px 3px rgba(0,0,0,0.5)',
+].join(';')
+
 function _updateVoteBadge(el: HTMLElement, confirms: number, denies: number): void {
   if (confirms === 0 && denies === 0) {
     el.style.display = 'none'
     return
   }
   el.style.display = 'flex'
-  const pills: string[] = []
-  if (confirms > 0) pills.push(
-    `<span style="${_PILL_BASE};background:rgba(22,163,74,0.90);color:#fff;border:1px solid rgba(0,0,0,0.25)">✓${confirms}</span>`
+  const parts: string[] = []
+  if (confirms > 0) parts.push(
+    `<span style="${_CONFIRM_BUBBLE}">+${confirms}</span>`
   )
-  if (denies > 0) pills.push(
-    `<span style="${_PILL_BASE};background:rgba(220,38,38,0.90);color:#fff;border:1px solid rgba(0,0,0,0.25)">✗${denies}</span>`
+  if (denies > 0) parts.push(
+    `<span style="${_DENY_PILL};background:rgba(220,38,38,0.90);color:#fff;border:1px solid rgba(0,0,0,0.25)">✗${denies}</span>`
   )
-  el.innerHTML = pills.join('')
+  el.innerHTML = parts.join('')
 }
 
 function _makeVoteBadge(confirms: number, denies: number): HTMLDivElement {
