@@ -276,8 +276,10 @@ export function EventMarkerLayer() {
         const bbox = `${minLat},${minLng},${maxLat},${maxLng}`
         fetch(`/api/waze?bbox=${bbox}`)
           .then((r) => r.ok ? r.json() : null)
-          .then((data: { events: RoadEvent[] } | null) => {
-            if (data?.events) eventStore.mergeWazeEvents(data.events)
+          .then((data: { events: RoadEvent[]; _status?: number } | null) => {
+            // Skip merge on upstream error — keep stale Waze markers rather than clearing them
+            if (!data || data._status) return
+            eventStore.mergeWazeEvents(data.events)
           })
           .catch(() => { /* non-fatal — keep existing Waze markers */ })
       }

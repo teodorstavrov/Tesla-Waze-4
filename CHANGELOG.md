@@ -4,6 +4,14 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-09 (3)
+
+- **fix(waze): не изчиствай Waze маркери при upstream грешка** — `fetchWaze()` в `EventMarkerLayer` вече пропуска `mergeWazeEvents()` когато `/api/waze` върне `_status` (teslanav.com 400/5xx). Преди: временна грешка от teslanav.com изчистваше всички Waze маркери от картата. Сега: при грешка старите маркери остават до следващия успешен fetch.
+
+- **fix(waze): bbox clamp до 2° за предотвратяване на teslanav.com 400** — `api/waze.ts` вече ограничава bbox-а до максимум 2×2 градуса (~200км) преди изпращане към teslanav.com. При наклонена MapLibre карта (pitch ≥ 45°) `getBounds()` може да върне bbox покриващ 10+ km хоризонт → teslanav.com/Waze отхвърля с HTTP 400. С clamp-а bbox остава в разумни граници.
+
+- **debug(waze): логиране на URL-а изпратен към teslanav.com** — `[waze] proxy <url>` в Vercel logs за диагностициране на бъдещи 400 грешки.
+
 ## 2026-12-09 (2)
 
 - **fix(alerts): маркерите вече не изчезват при получена нотификация** — `EventMarkerLayer` разширява fetch bbox с `GPS_GUARD_DEG = 0.009° (~1 000м)` около GPS позицията при всеки fetch. Преди: при зумиране новият bbox не включваше маркера на 450м → `eventStore.fetch()` го изтриваше → иконата изчезваше точно след нотификацията. Сега fetch-ът винаги покрива поне 1 000м около водача (по-голямо от максималния праг 800м за traffic).

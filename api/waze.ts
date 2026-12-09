@@ -52,12 +52,25 @@ export default async function handler(req: Request): Promise<Response> {
   }
 
   const url  = new URL(req.url)
-  const bbox = _parseBBox(url.searchParams.get('bbox'))
-            ?? { minLat: 41.2, minLng: 22.4, maxLat: 44.2, maxLng: 28.6 }
+  let bbox = _parseBBox(url.searchParams.get('bbox'))
+          ?? { minLat: 41.2, minLng: 22.4, maxLat: 44.2, maxLng: 28.6 }
+
+  // Clamp to max 2° span — pitched MapLibre views can produce huge bboxes that
+  // teslanav.com / Waze rejects with HTTP 400.
+  const MAX_SPAN = 2.0
+  const latSpan = bbox.maxLat - bbox.minLat
+  const lngSpan = bbox.maxLng - bbox.minLng
+  if (latSpan > MAX_SPAN || lngSpan > MAX_SPAN) {
+    const cLat = (bbox.minLat + bbox.maxLat) / 2
+    const cLng = (bbox.minLng + bbox.maxLng) / 2
+    bbox = { minLat: cLat - 1, maxLat: cLat + 1, minLng: cLng - 1, maxLng: cLng + 1 }
+  }
 
   const proxyUrl =
     `https://teslanav.com/api/waze` +
     `?left=${bbox.minLng}&right=${bbox.maxLng}&bottom=${bbox.minLat}&top=${bbox.maxLat}`
+
+  console.log(`[waze] proxy ${proxyUrl}`)
 
   try {
     const wazeRes = await fetch(proxyUrl, {
