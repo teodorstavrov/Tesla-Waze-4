@@ -18,10 +18,10 @@ import type { RoadEvent } from './types.js'
 
 // Keeps markers within this radius of the GPS position in the store regardless of
 // map zoom level — must be larger than the largest alert threshold (800 m for traffic).
-const GPS_GUARD_DEG = 0.009  // ≈ 1 000 m
+const GPS_GUARD_DEG = 0.018  // ≈ 2 000 m — ensures markers 2 km ahead always loaded
 
 const NEW_THRESHOLD_MS   = 2 * 60 * 1000
-const WAZE_INTERVAL_MS   = 30_000   // poll Waze every 30 s
+const WAZE_INTERVAL_MS   = 15_000   // poll Waze every 15 s
 const WAZE_MIN_ZOOM      = 10       // skip Waze fetch when zoomed too far out
 
 // ── Vote badge (confirms +N bubble / denies ✗ pill) ──────────────────────────
