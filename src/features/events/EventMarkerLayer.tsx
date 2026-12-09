@@ -14,6 +14,7 @@ import { logger } from '@/lib/logger'
 import { isTeslaBrowser } from '@/lib/browser'
 import { getActivePerformanceProfile } from '@/config/performanceProfiles'
 import { gpsStore } from '@/features/gps/gpsStore'
+import { haversineMeters } from '@/lib/geo'
 import type { RoadEvent } from './types.js'
 
 // Keeps markers within this radius of the GPS position in the store regardless of
@@ -301,14 +302,28 @@ export function EventMarkerLayer() {
       // Waze-only refresh every 20 s — keeps live traffic/police alerts current
       const wazeInterval  = setInterval(fetchWaze, WAZE_INTERVAL_MS)
 
-      // Trigger an immediate re-fetch the first time GPS becomes available.
-      // Without this, the initial fetch uses the default map center (wrong location);
-      // markers only appear after the map pans to GPS + moveend fires (5-10 s delay).
+      // Re-fetch on first GPS fix and every 200 m of movement.
+      // First fix: map hasn't panned yet, fetch the right area immediately.
+      // Every 200 m: brings markers ahead of the route into the store without
+      // waiting for moveend debounce or the 2-min poll interval.
       let _hadGps = !!gpsStore.getPosition()
-      const gpsUnsub = gpsStore.onPosition(() => {
-        if (_hadGps) return
-        _hadGps = true
-        fetchCurrent()
+      let _lastFetchLat = gpsStore.getPosition()?.lat ?? null
+      let _lastFetchLng = gpsStore.getPosition()?.lng ?? null
+      const GPS_REFETCH_M = 200
+      const gpsUnsub = gpsStore.onPosition((pos) => {
+        if (!_hadGps) {
+          _hadGps = true
+          _lastFetchLat = pos.lat; _lastFetchLng = pos.lng
+          fetchCurrent()
+          return
+        }
+        if (_lastFetchLat !== null && _lastFetchLng !== null) {
+          const moved = haversineMeters([_lastFetchLat, _lastFetchLng], [pos.lat, pos.lng])
+          if (moved > GPS_REFETCH_M) {
+            _lastFetchLat = pos.lat; _lastFetchLng = pos.lng
+            fetchCurrent()
+          }
+        }
       })
 
       fetchCurrent()

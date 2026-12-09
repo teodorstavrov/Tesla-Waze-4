@@ -8,7 +8,7 @@ import { logger } from '@/lib/logger'
 
 const WAZE_DEDUP_M = 100  // skip Waze alert if same-type user event exists within 100 m
 
-const STALE_MS = 10 * 60 * 1000  // 10 min — events change rarely; big Redis saving
+const STALE_MS = 90 * 1000  // 90 s — fresh enough for real-time driving alerts
 
 interface EventState {
   events: RoadEvent[]
