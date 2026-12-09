@@ -298,8 +298,18 @@ export function EventMarkerLayer() {
       // Periodic refresh every 2 min — ensures new cron-added markers appear
       // even when the map is static (parked car, desktop viewer).
       const pollInterval  = setInterval(fetchCurrent, 2 * 60 * 1000)
-      // Waze-only refresh every 30 s — keeps live traffic/police alerts current
+      // Waze-only refresh every 20 s — keeps live traffic/police alerts current
       const wazeInterval  = setInterval(fetchWaze, WAZE_INTERVAL_MS)
+
+      // Trigger an immediate re-fetch the first time GPS becomes available.
+      // Without this, the initial fetch uses the default map center (wrong location);
+      // markers only appear after the map pans to GPS + moveend fires (5-10 s delay).
+      let _hadGps = !!gpsStore.getPosition()
+      const gpsUnsub = gpsStore.onPosition(() => {
+        if (_hadGps) return
+        _hadGps = true
+        fetchCurrent()
+      })
 
       fetchCurrent()
 
@@ -307,6 +317,7 @@ export function EventMarkerLayer() {
         if (moveTimer) clearTimeout(moveTimer)
         clearInterval(pollInterval)
         clearInterval(wazeInterval)
+        gpsUnsub()
         map.off('moveend', onMoveEnd)
         unsub()
         for (const m of registry.values()) m.remove()
