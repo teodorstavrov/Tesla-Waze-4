@@ -12,12 +12,13 @@
 export const config = { runtime: 'edge' }
 
 interface WazeAlert {
-  uuid:      string
-  type:      string
-  subtype?:  string
-  location:  { x: number; y: number }  // x = lng, y = lat
-  pubMillis: number
-  street?:   string
+  uuid:        string
+  type:        string
+  subtype?:    string
+  location:    { x: number; y: number }  // x = lng, y = lat
+  pubMillis:   number
+  street?:     string
+  nThumbsUp?:  number
 }
 
 type EventType = 'police' | 'accident' | 'hazard' | 'traffic' | 'construction'
@@ -91,7 +92,7 @@ export default async function handler(req: Request): Promise<Response> {
         description: a.street ? `wazesync:${a.street}` : null,
         reportedAt:  new Date(a.pubMillis).toISOString(),
         expiresAt:   new Date(a.pubMillis + 2 * 60 * 60 * 1000).toISOString(),
-        confirms:    0,
+        confirms:    a.nThumbsUp ?? 0,
         denies:      0,
         source:      'waze-api',
       })
