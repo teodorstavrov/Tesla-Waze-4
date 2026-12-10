@@ -17,7 +17,7 @@ import { t, langStore } from '@/lib/locale'
 import { xpStore } from '@/features/xp/xpStore'
 
 const EVENT_TYPES: EventType[] = [
-  'police', 'accident', 'hazard', 'camera',
+  'police', 'accident', 'hazard',
 ]
 
 export function ReportModal() {
@@ -115,7 +115,7 @@ export function ReportModal() {
           {t('events.reportWhat')}
         </div>
 
-        {/* 3 × 2 type grid */}
+        {/* 2-column grid: left = police/accident/hazard, right = camera split */}
         <div style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(2, 1fr)',
@@ -130,6 +130,23 @@ export function ReportModal() {
               onClick={() => { void handleSelect(type) }}
             />
           ))}
+          {/* Camera column — mobile (3 parts) on top, static (1 part) below */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <CameraButton
+              type="mobile_camera"
+              emoji="🎥"
+              flex={3}
+              disabled={submitting}
+              onClick={() => { void handleSelect('mobile_camera') }}
+            />
+            <CameraButton
+              type="camera"
+              emoji="📷"
+              flex={1}
+              disabled={submitting}
+              onClick={() => { void handleSelect('camera') }}
+            />
+          </div>
         </div>
 
         {/* Secondary actions — 4 equal small buttons (station / event / home / work) */}
@@ -220,6 +237,56 @@ function TypeButton({
     >
       <span style={{ fontSize: 39 }}>{emoji}</span>
       <span style={{ fontSize: 16, fontWeight: 600, letterSpacing: '0.02em', color }}>{label}</span>
+    </button>
+  )
+}
+
+function CameraButton({
+  type, emoji, flex, disabled, onClick,
+}: {
+  type: EventType
+  emoji: string
+  flex: number
+  disabled: boolean
+  onClick: () => void
+}) {
+  const color = EVENT_COLORS[type]
+  const label = t(`events.${type}`)
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      style={{
+        flex,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: flex >= 3 ? 8 : 4,
+        padding: flex >= 3 ? '14px 12px' : '8px 12px',
+        borderRadius: 18,
+        background: `${color}18`,
+        border: `1.5px solid ${color}55`,
+        color: 'var(--text-primary)',
+        cursor: disabled ? 'not-allowed' : 'pointer',
+        opacity: disabled ? 0.6 : 1,
+        touchAction: 'manipulation',
+        transition: 'background 0.1s',
+        minHeight: 0,
+      }}
+      onPointerDown={(e) => {
+        if (!disabled) (e.currentTarget as HTMLElement).style.background = `${color}30`
+      }}
+      onPointerUp={(e) => {
+        (e.currentTarget as HTMLElement).style.background = `${color}18`
+      }}
+      onPointerLeave={(e) => {
+        (e.currentTarget as HTMLElement).style.background = `${color}18`
+      }}
+    >
+      <span style={{ fontSize: flex >= 3 ? 32 : 20 }}>{emoji}</span>
+      <span style={{ fontSize: flex >= 3 ? 15 : 12, fontWeight: 600, letterSpacing: '0.02em', color }}>{label}</span>
     </button>
   )
 }

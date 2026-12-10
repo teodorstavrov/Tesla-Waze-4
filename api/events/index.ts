@@ -22,7 +22,7 @@ import { rateLimit } from '../_lib/utils/rateLimit.js'
 import { captureApiError } from '../_lib/utils/sentryApi.js'
 
 const VALID_TYPES = new Set<EventType>([
-  'police', 'accident', 'hazard', 'traffic', 'camera', 'construction',
+  'police', 'accident', 'hazard', 'traffic', 'camera', 'mobile_camera', 'construction',
 ])
 
 // ── Server-side response cache (per bbox, 20s TTL) ───────────────────

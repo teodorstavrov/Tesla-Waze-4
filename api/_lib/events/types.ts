@@ -6,6 +6,7 @@ export type EventType =
   | 'hazard'
   | 'traffic'
   | 'camera'
+  | 'mobile_camera'
   | 'construction'
 
 const TWO_HOURS_15_MS = 2.25 * 60 * 60 * 1000
@@ -13,12 +14,13 @@ const THREE_HOURS_MS  = 3 * 60 * 60 * 1000
 const FIVE_DAYS_MS    = 5 * 24 * 60 * 60 * 1000
 
 const EVENT_TTL_MS: Record<EventType, number> = {
-  police:       TWO_HOURS_15_MS,
-  accident:     THREE_HOURS_MS,
-  hazard:       FIVE_DAYS_MS,
-  traffic:      FIVE_DAYS_MS,
-  camera:       THREE_HOURS_MS,
-  construction: FIVE_DAYS_MS,
+  police:        TWO_HOURS_15_MS,
+  accident:      THREE_HOURS_MS,
+  hazard:        FIVE_DAYS_MS,
+  traffic:       FIVE_DAYS_MS,
+  camera:        THREE_HOURS_MS,
+  mobile_camera: TWO_HOURS_15_MS,
+  construction:  FIVE_DAYS_MS,
 }
 
 export function ttlMs(type: EventType): number {

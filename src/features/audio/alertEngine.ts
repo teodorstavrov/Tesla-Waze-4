@@ -64,7 +64,8 @@ const THRESHOLDS_M: Record<EventType, number> = {
   accident:      600,
   hazard:        300,
   traffic:       800,
-  camera:       600,
+  camera:        600,
+  mobile_camera: 600,
   construction:  500,
 }
 

@@ -6,6 +6,7 @@ export type EventType =
   | 'hazard'
   | 'traffic'
   | 'camera'
+  | 'mobile_camera'
   | 'construction'
 
 export interface RoadEvent {
@@ -24,28 +25,31 @@ export interface RoadEvent {
 export const DENY_THRESHOLD = 1
 
 export const EVENT_LABELS: Record<EventType, string> = {
-  police:       'Полиция',
-  accident:     'Катастрофа',
-  hazard:       'Опасност',
-  traffic:      'Задръстване',
-  camera:      'Камера',
-  construction: 'Строеж',
+  police:        'Полиция',
+  accident:      'Катастрофа',
+  hazard:        'Опасност',
+  traffic:       'Задръстване',
+  camera:        'Камера',
+  mobile_camera: 'Мобилна камера',
+  construction:  'Строеж',
 }
 
 export const EVENT_COLORS: Record<EventType, string> = {
-  police:       '#3b82f6',
-  accident:     '#ef4444',
-  hazard:       '#f59e0b',
-  traffic:      '#8b5cf6',
-  camera:      '#f97316',
-  construction: '#f97316',
+  police:        '#3b82f6',
+  accident:      '#ef4444',
+  hazard:        '#f59e0b',
+  traffic:       '#8b5cf6',
+  camera:        '#f97316',
+  mobile_camera: '#f97316',
+  construction:  '#f97316',
 }
 
 export const EVENT_EMOJI: Record<EventType, string> = {
-  police:       '🚔',
-  accident:     '🚨',
-  hazard:       '⚠️',
-  traffic:      '🚗',
-  camera:      '📷',
-  construction: '🚧',
+  police:        '🚔',
+  accident:      '🚨',
+  hazard:        '⚠️',
+  traffic:       '🚗',
+  camera:        '📷',
+  mobile_camera: '🎥',
+  construction:  '🚧',
 }

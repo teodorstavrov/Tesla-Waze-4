@@ -4,6 +4,10 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-10
+
+- **feat(report): бутонът КАМЕРА разделен на 2 — Мобилна (🎥) и Статична (📷)** — `ReportModal` вече показва двата бутона наредени вертикално в дясната колона с пропорция 1:3 (мобилна е по-голяма). Добавен нов тип `mobile_camera` навсякъде: API types, TTL (135мин), VALID_TYPES, frontend types, alertEngine threshold (600м), AlertToast цвят, i18n за 7 езика.
+
 ## 2026-12-09 (4)
 
 - **fix(ui): брояч МАРКЕРИ показва само видимите в viewport маркери** — `FloatingStatsCard` вече брои events само в текущия map viewport вместо всички в store-а. Преди: `eventStore.fetch()` използва GPS-guard разширен bbox (±2km около GPS), зареждайки events извън visible area → брояча показваше 25 но на картата се виждаше само 1. Сега брояча се обновява при `moveend`/`zoomend` и съвпада с това, което потребителят вижда.

@@ -23,6 +23,7 @@ const GTA_ALERT_COLORS: Record<string, { border: string; glow: string; label: st
   hazard:        { border: '#FFB52E', glow: 'rgba(255,181,46,0.55)',  label: '#FCD34D' },
   traffic:       { border: '#F97316', glow: 'rgba(249,115,22,0.55)',  label: '#FB923C' },
   camera:        { border: '#8B42FF', glow: 'rgba(139,66,255,0.55)',  label: '#A78BFA' },
+  mobile_camera: { border: '#8B42FF', glow: 'rgba(139,66,255,0.55)',  label: '#A78BFA' },
   construction:  { border: '#FFB52E', glow: 'rgba(255,181,46,0.55)',  label: '#FCD34D' },
 }
 
