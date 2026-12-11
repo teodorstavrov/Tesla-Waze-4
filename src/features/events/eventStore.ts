@@ -8,7 +8,7 @@ import { logger } from '@/lib/logger'
 
 const WAZE_DEDUP_M = 100  // skip Waze alert if same-type user event exists within 100 m
 
-const STALE_MS = 90 * 1000  // 90 s — fresh enough for real-time driving alerts
+const STALE_MS = 30 * 1000  // 30 s — fast enough to show newly added markers
 
 interface EventState {
   events: RoadEvent[]
@@ -143,9 +143,16 @@ export const eventStore = {
       const data = (await res.json()) as { events: RoadEvent[] }
       if (version !== _fetchVersion) return
 
+      // Preserve live waze: events already in memory — they may have been added
+      // by a concurrent fetchWaze() that completed before this fetch, and we
+      // must not wipe them. They will be replaced on the next 20 s waze interval.
+      const serverEvents = data.events.filter((e) => !_deniedIds.has(e.id))
+      const preservedWaze = _state.events.filter(
+        (e) => e.id.startsWith('waze:') && !_deniedIds.has(e.id),
+      )
       _state = {
         ..._state,
-        events: data.events.filter((e) => !_deniedIds.has(e.id)),
+        events: [...serverEvents, ...preservedWaze],
         status: 'ok',
         error: null,
         fetchedAt: Date.now(),

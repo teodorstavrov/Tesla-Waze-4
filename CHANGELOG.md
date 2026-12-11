@@ -4,6 +4,12 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-11
+
+- **fix(markers): live Waze маркери вече не изчезват при bbox refetch** — `eventStore.fetch()` вече запазва `waze:`-prefixed events при замяна на store-а с нови server данни. Race condition: `fetchWaze()` и `fetch()` вървяха конкурентно — ако `/api/waze` отговореше пръв, `mergeWazeEvents` добавяше live маркери, после `fetch()` ги изтриваше при replace. Маркерите липсваха до следващия 20s waze interval. Оправено с explicit preserve на съществуващите `waze:` events.
+
+- **fix(markers): намален stale threshold 90s → 30s** — нови маркери (добавени в Redis от admin или cron) вече се появяват в Tesla до 30 секунди вместо до 90. Server-side GET cache намален от 20s → 10s за допълнително намаляване на закъснението.
+
 ## 2026-12-10
 
 - **feat(report): бутонът КАМЕРА разделен на 2 — Мобилна (🎥) и Статична (📷)** — `ReportModal` вече показва двата бутона наредени вертикално в дясната колона с пропорция 1:3 (мобилна е по-голяма). Добавен нов тип `mobile_camera` навсякъде: API types, TTL (135мин), VALID_TYPES, frontend types, alertEngine threshold (600м), AlertToast цвят, i18n за 7 езика.

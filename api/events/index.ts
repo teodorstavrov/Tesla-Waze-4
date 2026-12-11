@@ -29,7 +29,7 @@ const VALID_TYPES = new Set<EventType>([
 // Coalesces concurrent GET requests on the same warm Vercel instance.
 // At 50 concurrent users, reduces Redis reads from N/stale-window → ~3/stale-window.
 const _eventsCache = new Map<string, { events: RoadEvent[]; expiresAt: number }>()
-const GET_CACHE_TTL_MS = 20_000
+const GET_CACHE_TTL_MS = 10_000
 
 // In-memory GET rate limiter — no Redis cost
 const _getIpHits = new Map<string, { count: number; resetAt: number }>()
