@@ -210,17 +210,32 @@ export const eventStore = {
   },
 
   /** Replace all Waze-sourced events with a fresh batch from /api/waze.
-   *  User-reported events are never touched.
-   *  Waze events that duplicate a nearby user event (same type, < 100 m) are silently dropped. */
+   *  True user-reported events (source != 'waze-api') are never touched.
+   *  Cron-synced events (source == 'waze-api') at the same location as a live
+   *  Waze event are replaced by the live one — prevents hiding live markers. */
   mergeWazeEvents(incoming: RoadEvent[]): void {
-    const userEvents = _state.events.filter((e) => !e.id.startsWith('waze:'))
+    const nonWaze = _state.events.filter((e) => !e.id.startsWith('waze:'))
+    // Separate true user reports from admin-cron-synced Waze events
+    const trueUserEvents = nonWaze.filter((e) => e.source !== 'waze-api')
+    const cronWazeEvents = nonWaze.filter((e) => e.source === 'waze-api')
+
+    // Dedup live Waze events only against true user reports, NOT cron-synced
     const fresh = incoming.filter((w) =>
       !_deniedIds.has(w.id) &&
-      !userEvents.some(
+      !trueUserEvents.some(
         (u) => u.type === w.type && haversineMeters([u.lat, u.lng], [w.lat, w.lng]) < WAZE_DEDUP_M
       )
     )
-    _state = { ..._state, events: [...userEvents, ...fresh] }
+
+    // Remove cron-synced events that have a live Waze equivalent nearby
+    // (live event takes precedence — it's real-time vs. synced hours ago)
+    const cleanCron = cronWazeEvents.filter((c) =>
+      !fresh.some(
+        (w) => w.type === c.type && haversineMeters([w.lat, w.lng], [c.lat, c.lng]) < WAZE_DEDUP_M
+      )
+    )
+
+    _state = { ..._state, events: [...trueUserEvents, ...cleanCron, ...fresh] }
     _emit()
   },
 

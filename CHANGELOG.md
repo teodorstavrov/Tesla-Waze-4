@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-11
 
+- **fix(markers): Waze Live маркери вече не се скриват от cron dedup** — `mergeWazeEvents()` dedup-ваше live `waze:` events срещу ВСИЧКИ non-waze: events в store-а, включително cron-синкнатите Waze events (UUID ID, `source: 'waze-api'`). Тъй като cron и live events са от СЪЩИЯ Waze API и са на СЪЩИТЕ координати (100м), live маркерите бяха масово блокирани. Admin показваше и двата типа (без dedup), публичният сайт показваше само 1. Оправено: dedup само срещу истински user reports (`source !== 'waze-api'`). Cron events на СЪЩОТО място се заменят от live events.
+
 - **fix(markers): live Waze маркери вече не изчезват при bbox refetch** — `eventStore.fetch()` вече запазва `waze:`-prefixed events при замяна на store-а с нови server данни. Race condition: `fetchWaze()` и `fetch()` вървяха конкурентно — ако `/api/waze` отговореше пръв, `mergeWazeEvents` добавяше live маркери, после `fetch()` ги изтриваше при replace. Маркерите липсваха до следващия 20s waze interval. Оправено с explicit preserve на съществуващите `waze:` events.
 
 - **fix(markers): намален stale threshold 90s → 30s** — нови маркери (добавени в Redis от admin или cron) вече се появяват в Tesla до 30 секунди вместо до 90. Server-side GET cache намален от 20s → 10s за допълнително намаляване на закъснението.
