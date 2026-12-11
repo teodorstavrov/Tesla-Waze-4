@@ -53,7 +53,7 @@ export default async function handler(req: Request): Promise<Response> {
     return new Response(null, { status: 204, headers: CORS })
   }
 
-  const url  = new URL(req.url)
+  const url  = new URL(req.url, 'http://localhost')
   let bbox = _parseBBox(url.searchParams.get('bbox'))
           ?? { minLat: 41.2, minLng: 22.4, maxLat: 44.2, maxLng: 28.6 }
 
