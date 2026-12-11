@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-11
 
+- **hotfix(waze): fix Invalid URL crash в serverless runtime** — след смяната Edge→Serverless, `req.url` в Node.js е relative path (`/api/waze?bbox=...`). `new URL(relativeUrl)` хвърля `TypeError: Invalid URL` → API отговаряше с HTML error страница вместо JSON → SyntaxError на клиента → нито admin, нито публичната карта виждаха Waze маркери. Оправено: `new URL(req.url, 'http://localhost')`.
+
 - **fix(waze): смяна от Edge → Serverless runtime — КОРЕННА ПРИЧИНА за липсващи Waze Live маркери** — `api/waze.ts` се изпълняваше като Vercel **Edge Function** (Cloudflare мрежа). teslanav.com блокира Cloudflare datacenter IP-та с HTTP 400/403 (потвърдено: 457 грешки в Vercel runtime logs за Dec 9). Desktop браузърите (admin) случайно попадаха на EU edge node без блок, Tesla (с различна мрежова маршрутизация) — на блокирани US/Cloudflare nodes. Решение: премахнат `export const config = { runtime: 'edge' }` → Serverless Node.js (AWS Lambda, стабилен IP). Добавени `Referer`/`Origin: teslanav.com` хедъри + минимален bbox 0.05° (~5km) за избягване на degenerate bbox.
 
 - **fix(markers): Waze Live маркери вече не се скриват от cron dedup** — `mergeWazeEvents()` dedup-ваше live `waze:` events срещу ВСИЧКИ non-waze: events в store-а, включително cron-синкнатите Waze events (UUID ID, `source: 'waze-api'`). Тъй като cron и live events са от СЪЩИЯ Waze API и са на СЪЩИТЕ координати (100м), live маркерите бяха масово блокирани. Admin показваше и двата типа (без dedup), публичният сайт показваше само 1. Оправено: dedup само срещу истински user reports (`source !== 'waze-api'`). Cron events на СЪЩОТО място се заменят от live events.

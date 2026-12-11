@@ -82,16 +82,31 @@ export default async function handler(req: Request): Promise<Response> {
 
   console.log(`[waze] proxy ${proxyUrl}`)
 
-  try {
-    const wazeRes = await fetch(proxyUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-        'Accept':     'application/json',
-        'Referer':    'https://teslanav.com/',
-        'Origin':     'https://teslanav.com',
-      },
-      signal: AbortSignal.timeout(8_000),
+  // AbortSignal.timeout() fires but fetch() doesn't always reject in Vercel's
+  // Node.js runtime → function hangs → 300s Vercel timeout → HTML error page.
+  // Promise.race guarantees rejection within 8s regardless.
+  function _fetchWithTimeout(url: string, ms: number): Promise<Response> {
+    const ctrl = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { ctrl.abort(); reject(new Error(`timeout ${ms}ms`)) }, ms)
     })
+    return Promise.race([
+      fetch(url, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+          'Accept':     'application/json',
+          'Referer':    'https://teslanav.com/',
+          'Origin':     'https://teslanav.com',
+        },
+        signal: ctrl.signal,
+      }),
+      timeout,
+    ]).finally(() => clearTimeout(timer))
+  }
+
+  try {
+    const wazeRes = await _fetchWithTimeout(proxyUrl, 8_000)
 
     if (!wazeRes.ok) {
       console.error(`[waze] teslanav HTTP ${wazeRes.status}`)
