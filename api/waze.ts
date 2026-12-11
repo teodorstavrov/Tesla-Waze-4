@@ -82,17 +82,20 @@ export default async function handler(req: Request): Promise<Response> {
 
   console.log(`[waze] proxy ${proxyUrl}`)
 
-  // AbortSignal.timeout() fires but fetch() doesn't always reject in Vercel's
-  // Node.js runtime → function hangs → 300s Vercel timeout → HTML error page.
-  // Promise.race guarantees rejection within 8s regardless.
-  function _fetchWithTimeout(url: string, ms: number): Promise<Response> {
-    const ctrl = new AbortController()
-    let timer: ReturnType<typeof setTimeout>
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => { ctrl.abort(); reject(new Error(`timeout ${ms}ms`)) }, ms)
-    })
-    return Promise.race([
-      fetch(url, {
+  // Single AbortController + shared timeoutPromise covers BOTH:
+  //   1. fetch() hanging (server unreachable / no headers)
+  //   2. wazeRes.json() hanging (headers received but body stream stalls)
+  // AbortSignal.timeout() was insufficient — it fires the signal but undici
+  // doesn't always reject the fetch; Promise.race alone doesn't cover body reads.
+  const ctrl = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => { ctrl.abort(); reject(new Error('timeout 8s')) }, 8_000)
+  })
+
+  try {
+    const wazeRes = await Promise.race([
+      fetch(proxyUrl, {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
           'Accept':     'application/json',
@@ -101,14 +104,11 @@ export default async function handler(req: Request): Promise<Response> {
         },
         signal: ctrl.signal,
       }),
-      timeout,
-    ]).finally(() => clearTimeout(timer))
-  }
-
-  try {
-    const wazeRes = await _fetchWithTimeout(proxyUrl, 8_000)
+      timeoutPromise,
+    ])
 
     if (!wazeRes.ok) {
+      clearTimeout(timer)
       console.error(`[waze] teslanav HTTP ${wazeRes.status}`)
       return new Response(JSON.stringify({ events: [], _status: wazeRes.status }), {
         status: 200,
@@ -116,7 +116,12 @@ export default async function handler(req: Request): Promise<Response> {
       })
     }
 
-    const data   = await wazeRes.json() as { alerts?: WazeAlert[] }
+    // timeoutPromise is still pending if fetch was fast — reuse it to guard body read
+    const data   = await Promise.race([
+      wazeRes.json() as Promise<{ alerts?: WazeAlert[] }>,
+      timeoutPromise,
+    ])
+    clearTimeout(timer)
     const alerts = data.alerts ?? []
     console.log(`[waze] teslanav alerts=${alerts.length}`)
 
@@ -147,6 +152,7 @@ export default async function handler(req: Request): Promise<Response> {
       },
     })
   } catch (err) {
+    clearTimeout(timer)
     console.error(`[waze] teslanav error:`, err)
     return new Response(JSON.stringify({ events: [], _error: String(err) }), {
       status: 200,

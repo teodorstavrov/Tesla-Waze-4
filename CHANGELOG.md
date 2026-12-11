@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-11
 
+- **hotfix(waze): timeout guard за body четене — fix 504 от stall-нат response body** — `fetch()` resolve-ва при получени headers, не при пълен body. Ако teslanav.com изпрати headers но спре body stream-а → `wazeRes.json()` виси → 300s Vercel timeout → 504. Едно споделено `timeoutPromise` (8s AbortController) се използва за ДВЕТЕ awaits: `fetch()` и `wazeRes.json()`, така стall-нат body се прекъсва след 8 секунди.
+
 - **hotfix(waze): fix Invalid URL crash в serverless runtime** — след смяната Edge→Serverless, `req.url` в Node.js е relative path (`/api/waze?bbox=...`). `new URL(relativeUrl)` хвърля `TypeError: Invalid URL` → API отговаряше с HTML error страница вместо JSON → SyntaxError на клиента → нито admin, нито публичната карта виждаха Waze маркери. Оправено: `new URL(req.url, 'http://localhost')`.
 
 - **fix(waze): смяна от Edge → Serverless runtime — КОРЕННА ПРИЧИНА за липсващи Waze Live маркери** — `api/waze.ts` се изпълняваше като Vercel **Edge Function** (Cloudflare мрежа). teslanav.com блокира Cloudflare datacenter IP-та с HTTP 400/403 (потвърдено: 457 грешки в Vercel runtime logs за Dec 9). Desktop браузърите (admin) случайно попадаха на EU edge node без блок, Tesla (с различна мрежова маршрутизация) — на блокирани US/Cloudflare nodes. Решение: премахнат `export const config = { runtime: 'edge' }` → Serverless Node.js (AWS Lambda, стабилен IP). Добавени `Referer`/`Origin: teslanav.com` хедъри + минимален bbox 0.05° (~5km) за избягване на degenerate bbox.
