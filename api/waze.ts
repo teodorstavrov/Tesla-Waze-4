@@ -1,15 +1,17 @@
-// ─── GET /api/waze — live Waze alerts proxy (Edge Function) ─────────────
+// ─── GET /api/waze — live Waze alerts proxy (Serverless Function) ───────
 //
 // Routes through teslanav.com which proxies Waze from a non-datacenter IP.
 // Waze blocks AWS/Cloudflare IPs; teslanav.com does not get blocked.
 // Same response format: {alerts:[...]} → normalized RoadEvent[].
 //
+// IMPORTANT: Must NOT use edge runtime — Vercel edge nodes run on Cloudflare,
+// which teslanav.com (or Waze through it) blocks with HTTP 400/403.
+// Serverless (Node.js / AWS Lambda) uses a stable non-Cloudflare IP.
+//
 // Flow:
 //   1. CDN cache hit → 0 upstream calls
 //   2. fetch teslanav.com/api/waze → normalize → respond
 //   3. upstream unavailable → return empty []
-
-export const config = { runtime: 'edge' }
 
 interface WazeAlert {
   uuid:        string
@@ -58,12 +60,20 @@ export default async function handler(req: Request): Promise<Response> {
   // Clamp to max 2° span — pitched MapLibre views can produce huge bboxes that
   // teslanav.com / Waze rejects with HTTP 400.
   const MAX_SPAN = 2.0
+  const MIN_HALF_SPAN = 0.025  // ≈ 2.5 km — avoids degenerate near-zero bboxes
   const latSpan = bbox.maxLat - bbox.minLat
   const lngSpan = bbox.maxLng - bbox.minLng
   if (latSpan > MAX_SPAN || lngSpan > MAX_SPAN) {
     const cLat = (bbox.minLat + bbox.maxLat) / 2
     const cLng = (bbox.minLng + bbox.maxLng) / 2
     bbox = { minLat: cLat - 1, maxLat: cLat + 1, minLng: cLng - 1, maxLng: cLng + 1 }
+  } else if (latSpan < MIN_HALF_SPAN * 2 || lngSpan < MIN_HALF_SPAN * 2) {
+    const cLat = (bbox.minLat + bbox.maxLat) / 2
+    const cLng = (bbox.minLng + bbox.maxLng) / 2
+    bbox = {
+      minLat: cLat - MIN_HALF_SPAN, maxLat: cLat + MIN_HALF_SPAN,
+      minLng: cLng - MIN_HALF_SPAN, maxLng: cLng + MIN_HALF_SPAN,
+    }
   }
 
   const proxyUrl =
@@ -77,6 +87,8 @@ export default async function handler(req: Request): Promise<Response> {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
         'Accept':     'application/json',
+        'Referer':    'https://teslanav.com/',
+        'Origin':     'https://teslanav.com',
       },
       signal: AbortSignal.timeout(8_000),
     })
