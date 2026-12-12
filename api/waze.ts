@@ -42,10 +42,15 @@ function _parseBBox(s: string | null) {
 }
 
 const HEADERS = {
-  'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-  'Accept':     'application/json',
-  'Referer':    'https://teslanav.com/',
-  'Origin':     'https://teslanav.com',
+  'User-Agent':  'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+  'Accept':      'application/json',
+  'Referer':     'https://teslanav.com/',
+  'Origin':      'https://teslanav.com',
+  // Prevent undici from keeping the socket in the connection pool after the
+  // response — a pooled keep-alive socket holds the Node.js event loop open,
+  // which prevents Vercel Fluid Compute from sending the response until the
+  // Lambda times out at 300s (even when the fetch itself completed in <1s).
+  'Connection':  'close',
 }
 
 // AbortController.abort() called from setTimeout — cancels the fetch request

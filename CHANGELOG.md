@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-12
 
+- **fix(waze): Connection: close — fix за 300s hang в Vercel Fluid Compute** — `fetch()` с undici пази HTTP keep-alive socket отворен в connection pool след получен response → Node.js event loop не се изпразва → Vercel не изпраща response-а докато Lambda не тайм-аутне на 300s (дори когато fetch-ът завършва за <1s, потвърдено: `alerts=9` логнато, след 300s timeout). `Connection: close` хедър нарежда на undici да НЕ пази сокета в pool-а → event loop се изпразва → response се изпраща веднага.
+
 - **fix(waze): fetch() + AbortController.abort() — окончателен fix за timeout при hang** — `node:https` с `req.destroy()` причинява `UV_HANDLE_CLOSING` assertion failure на Windows (libuv бъг), което корумпира timer queue-а и предотвратява `setTimeout` callbacks от изпълнение → функцията виси 30s+. Заменено с `fetch()` + `AbortController` — `controller.abort()` от `setTimeout` callback прекъсва ПРАВИЛНО fetch заявката и затваря сокета. Потвърдено с директен Node.js тест: успешен response 334ms, hang прекъсва след точно 8s с AbortError.
 
 - **fix(waze): two-layer timeout — wall-clock setTimeout + socket req.setTimeout** — `req.destroy(error)` не задейства надеждно 'error' event в Node.js 24 при TCP hang (HTTP 202 headers получени но body зависва). Добавен wall-clock `setTimeout` callback, който ДИРЕКТНО извиква `reject()` без да разчита на event propagation. `done` флаг предотвратява двоен resolve/reject. Комбинацията осигурява прекъсване след 8s при ВСИЧКИ hang сценарии.
