@@ -1,26 +1,25 @@
 // ─── GET /api/waze — live Waze alerts proxy (Serverless Function) ───────
 //
-// Routes through teslanav.com which proxies Waze from a non-datacenter IP.
-// Waze blocks AWS/Cloudflare IPs; teslanav.com does not get blocked.
-// Same response format: {alerts:[...]} → normalized RoadEvent[].
+// Uses node:https with socket-level timeout instead of fetch() / AbortSignal.
+// fetch() + AbortSignal / Promise.race do NOT reliably interrupt TCP-level
+// hangs in Vercel's Node.js runtime (undici holds the socket open, setTimeout
+// callbacks are deferred → 300s Vercel timeout → HTML error page instead of JSON).
+// node:https req.setTimeout() fires at the libuv level, guaranteed within 8s.
 //
 // IMPORTANT: Must NOT use edge runtime — Vercel edge nodes run on Cloudflare,
 // which teslanav.com (or Waze through it) blocks with HTTP 400/403.
 // Serverless (Node.js / AWS Lambda) uses a stable non-Cloudflare IP.
-//
-// Flow:
-//   1. CDN cache hit → 0 upstream calls
-//   2. fetch teslanav.com/api/waze → normalize → respond
-//   3. upstream unavailable → return empty []
+
+import https from 'node:https'
 
 interface WazeAlert {
-  uuid:        string
-  type:        string
-  subtype?:    string
-  location:    { x: number; y: number }  // x = lng, y = lat
-  pubMillis:   number
-  street?:     string
-  nThumbsUp?:  number
+  uuid:       string
+  type:       string
+  subtype?:   string
+  location:   { x: number; y: number }  // x = lng, y = lat
+  pubMillis:  number
+  street?:    string
+  nThumbsUp?: number
 }
 
 type EventType = 'police' | 'accident' | 'hazard' | 'traffic' | 'construction'
@@ -43,6 +42,31 @@ function _parseBBox(s: string | null) {
   return { minLat: p[0]!, minLng: p[1]!, maxLat: p[2]!, maxLng: p[3]! }
 }
 
+// Socket-level timeout via node:https — interrupts TCP hangs at libuv level.
+// Unlike AbortSignal/Promise.race, this fires even when undici holds the socket.
+function _get(url: string, timeoutMs: number): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        'Accept':     'application/json',
+        'Referer':    'https://teslanav.com/',
+        'Origin':     'https://teslanav.com',
+      },
+    }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (c: Buffer) => chunks.push(c))
+      res.on('end', () => resolve({
+        status: res.statusCode ?? 0,
+        body:   Buffer.concat(chunks).toString('utf8'),
+      }))
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`timeout ${timeoutMs}ms`)))
+  })
+}
+
 const CORS = {
   'Access-Control-Allow-Origin':  '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -57,9 +81,7 @@ export default async function handler(req: Request): Promise<Response> {
   let bbox = _parseBBox(url.searchParams.get('bbox'))
           ?? { minLat: 41.2, minLng: 22.4, maxLat: 44.2, maxLng: 28.6 }
 
-  // Clamp to max 2° span — pitched MapLibre views can produce huge bboxes that
-  // teslanav.com / Waze rejects with HTTP 400.
-  const MAX_SPAN = 2.0
+  const MAX_SPAN      = 2.0
   const MIN_HALF_SPAN = 0.025  // ≈ 2.5 km — avoids degenerate near-zero bboxes
   const latSpan = bbox.maxLat - bbox.minLat
   const lngSpan = bbox.maxLng - bbox.minLng
@@ -82,46 +104,18 @@ export default async function handler(req: Request): Promise<Response> {
 
   console.log(`[waze] proxy ${proxyUrl}`)
 
-  // Single AbortController + shared timeoutPromise covers BOTH:
-  //   1. fetch() hanging (server unreachable / no headers)
-  //   2. wazeRes.json() hanging (headers received but body stream stalls)
-  // AbortSignal.timeout() was insufficient — it fires the signal but undici
-  // doesn't always reject the fetch; Promise.race alone doesn't cover body reads.
-  const ctrl = new AbortController()
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => { ctrl.abort(); reject(new Error('timeout 8s')) }, 8_000)
-  })
-
   try {
-    const wazeRes = await Promise.race([
-      fetch(proxyUrl, {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-          'Accept':     'application/json',
-          'Referer':    'https://teslanav.com/',
-          'Origin':     'https://teslanav.com',
-        },
-        signal: ctrl.signal,
-      }),
-      timeoutPromise,
-    ])
+    const { status, body } = await _get(proxyUrl, 8_000)
 
-    if (!wazeRes.ok) {
-      clearTimeout(timer)
-      console.error(`[waze] teslanav HTTP ${wazeRes.status}`)
-      return new Response(JSON.stringify({ events: [], _status: wazeRes.status }), {
+    if (status !== 200) {
+      console.error(`[waze] teslanav HTTP ${status}`)
+      return new Response(JSON.stringify({ events: [], _status: status }), {
         status: 200,
         headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
       })
     }
 
-    // timeoutPromise is still pending if fetch was fast — reuse it to guard body read
-    const data   = await Promise.race([
-      wazeRes.json() as Promise<{ alerts?: WazeAlert[] }>,
-      timeoutPromise,
-    ])
-    clearTimeout(timer)
+    const data   = JSON.parse(body) as { alerts?: WazeAlert[] }
     const alerts = data.alerts ?? []
     console.log(`[waze] teslanav alerts=${alerts.length}`)
 
@@ -152,8 +146,7 @@ export default async function handler(req: Request): Promise<Response> {
       },
     })
   } catch (err) {
-    clearTimeout(timer)
-    console.error(`[waze] teslanav error:`, err)
+    console.error(`[waze] error:`, err)
     return new Response(JSON.stringify({ events: [], _error: String(err) }), {
       status: 200,
       headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },

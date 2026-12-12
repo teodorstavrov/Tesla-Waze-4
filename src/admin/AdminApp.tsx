@@ -197,6 +197,7 @@ function WazeDiag() {
     setBusy(true); setResult('⏳ Тества proxy...')
     try {
       const r = await fetch('/api/waze?bbox=43.17,27.83,43.29,27.97')
+      if (!r.ok) { setResult(`❌ HTTP ${r.status} (timeout или server error)`); return }
       const d = await r.json() as { events?: unknown[]; _status?: number; _error?: string }
       if (d._error)  { setResult(`❌ Грешка: ${d._error.slice(0, 100)}`); return }
       if (d._status) { setResult(`❌ Waze HTTP ${d._status} (IP блокиран)`); return }
