@@ -4,6 +4,10 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ---
 
+## 2026-12-12
+
+- **chore(cost): намаляване на Vercel разходи** — `maxDuration` намален: глобален 300s→60s, `/api/waze` 300s→15s (спестява Fluid CPU при hang). `playwright` преместен от `dependencies` → `devDependencies` (ползва се само в локален `waze-sync.mjs`, а не в API). `sharp` премахнат от `dependencies` (не се импортира никъде в кода).
+
 ## 2026-12-11
 
 - **hotfix(waze): timeout guard за body четене — fix 504 от stall-нат response body** — `fetch()` resolve-ва при получени headers, не при пълен body. Ако teslanav.com изпрати headers но спре body stream-а → `wazeRes.json()` виси → 300s Vercel timeout → 504. Едно споделено `timeoutPromise` (8s AbortController) се използва за ДВЕТЕ awaits: `fetch()` и `wazeRes.json()`, така стall-нат body се прекъсва след 8 секунди.
