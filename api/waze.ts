@@ -4,12 +4,17 @@
 // which teslanav.com blocks with HTTP 400/403. Serverless (AWS Lambda) uses
 // a stable non-Cloudflare IP.
 //
-// Timeout: fetch() + AbortController.abort() from setTimeout.
-// AbortController.abort() cancels the fetch AND closes the underlying socket,
-// allowing the event loop to drain and the function to return.
-// node:https was tried but causes UV_HANDLE_CLOSING crashes on Windows (libuv
-// bug when req.destroy() is called on an already-closing socket), which corrupts
-// the timer queue and prevents setTimeout callbacks from firing.
+// Event-loop drain strategy: each request uses a fresh undici Agent with
+// connections:1 / pipelining:0, destroyed (agent.destroy()) in a finally
+// block after the response body is read. This closes the socket immediately
+// and drains the event loop so Vercel Fluid Compute can send the response.
+//
+// Connection:close alone is insufficient — teslanav.com may use HTTP/2
+// where the Connection header is invalid (RFC 9113) and undici ignores it,
+// keeping the multiplexed connection alive and blocking the event loop
+// until the 300 s Lambda timeout.
+
+import { Agent, fetch as undiciFetch } from 'undici'
 
 interface WazeAlert {
   uuid:       string
@@ -46,22 +51,18 @@ const HEADERS = {
   'Accept':      'application/json',
   'Referer':     'https://teslanav.com/',
   'Origin':      'https://teslanav.com',
-  // Prevent undici from keeping the socket in the connection pool after the
-  // response — a pooled keep-alive socket holds the Node.js event loop open,
-  // which prevents Vercel Fluid Compute from sending the response until the
-  // Lambda times out at 300s (even when the fetch itself completed in <1s).
-  'Connection':  'close',
 }
 
-// AbortController.abort() called from setTimeout — cancels the fetch request
-// AND closes the underlying socket, allowing the Node.js event loop to drain.
-// Unlike AbortSignal.timeout() (which has undici bugs) or Promise.race (which
-// doesn't cancel the underlying connection), this reliably terminates hangs.
 async function _get(url: string, timeoutMs: number): Promise<{ status: number; body: string }> {
+  const agent = new Agent({ connections: 1, pipelining: 0 })
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const res = await fetch(url, { signal: controller.signal, headers: HEADERS })
+    const res = await undiciFetch(url, {
+      signal:     controller.signal,
+      headers:    HEADERS,
+      dispatcher: agent,
+    })
     const body = await res.text()
     clearTimeout(timer)
     return { status: res.status, body }
@@ -69,6 +70,10 @@ async function _get(url: string, timeoutMs: number): Promise<{ status: number; b
     clearTimeout(timer)
     if (controller.signal.aborted) throw new Error(`timeout ${timeoutMs}ms`)
     throw e
+  } finally {
+    // Destroy agent immediately — closes the socket (H1 or H2) and drains
+    // the event loop so Vercel Fluid Compute sends the response right away.
+    await agent.destroy()
   }
 }
 
