@@ -1,16 +1,15 @@
 // ─── GET /api/waze — live Waze alerts proxy (Serverless Function) ───────
 //
-// Uses node:https with socket-level timeout instead of fetch() / AbortSignal.
-// fetch() + AbortSignal / Promise.race do NOT reliably interrupt TCP-level
-// hangs in Vercel's Node.js runtime (undici holds the socket open, setTimeout
-// callbacks are deferred → 300s Vercel timeout → HTML error page instead of JSON).
-// node:https req.setTimeout() fires at the libuv level, guaranteed within 8s.
-//
 // IMPORTANT: Must NOT use edge runtime — Vercel edge nodes run on Cloudflare,
-// which teslanav.com (or Waze through it) blocks with HTTP 400/403.
-// Serverless (Node.js / AWS Lambda) uses a stable non-Cloudflare IP.
-
-import https from 'node:https'
+// which teslanav.com blocks with HTTP 400/403. Serverless (AWS Lambda) uses
+// a stable non-Cloudflare IP.
+//
+// Timeout: fetch() + AbortController.abort() from setTimeout.
+// AbortController.abort() cancels the fetch AND closes the underlying socket,
+// allowing the event loop to drain and the function to return.
+// node:https was tried but causes UV_HANDLE_CLOSING crashes on Windows (libuv
+// bug when req.destroy() is called on an already-closing socket), which corrupts
+// the timer queue and prevents setTimeout callbacks from firing.
 
 interface WazeAlert {
   uuid:       string
@@ -42,44 +41,30 @@ function _parseBBox(s: string | null) {
   return { minLat: p[0]!, minLng: p[1]!, maxLat: p[2]!, maxLng: p[3]! }
 }
 
-// Two-layer timeout — wall-clock setTimeout + socket-level req.setTimeout.
-// req.destroy(error) does not reliably trigger 'error' in all Node.js 24 builds;
-// explicit reject() in the wall-clock callback guarantees the promise settles.
-// done flag prevents double-resolve/reject from concurrent paths.
-function _get(url: string, timeoutMs: number): Promise<{ status: number; body: string }> {
-  return new Promise((resolve, reject) => {
-    let done = false
-    const once = <T>(fn: (v: T) => void) => (v: T) => { if (!done) { done = true; fn(v) } }
-    const fail = once(reject)
-    const ok   = once(resolve)
+const HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+  'Accept':     'application/json',
+  'Referer':    'https://teslanav.com/',
+  'Origin':     'https://teslanav.com',
+}
 
-    // Layer 1: wall-clock timeout — always fires regardless of socket state
-    const wall = setTimeout(() => {
-      req.destroy()
-      fail(new Error(`timeout ${timeoutMs}ms`))
-    }, timeoutMs)
-
-    const req = https.get(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-        'Accept':     'application/json',
-        'Referer':    'https://teslanav.com/',
-        'Origin':     'https://teslanav.com',
-      },
-    }, (res) => {
-      const chunks: Buffer[] = []
-      res.on('data', (c: Buffer) => chunks.push(c))
-      res.on('end', () => {
-        clearTimeout(wall)
-        ok({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
-      })
-      res.on('error', (e) => { clearTimeout(wall); fail(e) })
-    })
-
-    req.on('error', (e) => { clearTimeout(wall); fail(e) })
-    // Layer 2: socket idle timeout — additional libuv-level guard
-    req.setTimeout(timeoutMs, () => { req.destroy(); fail(new Error(`socket timeout ${timeoutMs}ms`)) })
-  })
+// AbortController.abort() called from setTimeout — cancels the fetch request
+// AND closes the underlying socket, allowing the Node.js event loop to drain.
+// Unlike AbortSignal.timeout() (which has undici bugs) or Promise.race (which
+// doesn't cancel the underlying connection), this reliably terminates hangs.
+async function _get(url: string, timeoutMs: number): Promise<{ status: number; body: string }> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    const res = await fetch(url, { signal: controller.signal, headers: HEADERS })
+    const body = await res.text()
+    clearTimeout(timer)
+    return { status: res.status, body }
+  } catch (e) {
+    clearTimeout(timer)
+    if (controller.signal.aborted) throw new Error(`timeout ${timeoutMs}ms`)
+    throw e
+  }
 }
 
 const CORS = {

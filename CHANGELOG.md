@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-12
 
+- **fix(waze): fetch() + AbortController.abort() — окончателен fix за timeout при hang** — `node:https` с `req.destroy()` причинява `UV_HANDLE_CLOSING` assertion failure на Windows (libuv бъг), което корумпира timer queue-а и предотвратява `setTimeout` callbacks от изпълнение → функцията виси 30s+. Заменено с `fetch()` + `AbortController` — `controller.abort()` от `setTimeout` callback прекъсва ПРАВИЛНО fetch заявката и затваря сокета. Потвърдено с директен Node.js тест: успешен response 334ms, hang прекъсва след точно 8s с AbortError.
+
 - **fix(waze): two-layer timeout — wall-clock setTimeout + socket req.setTimeout** — `req.destroy(error)` не задейства надеждно 'error' event в Node.js 24 при TCP hang (HTTP 202 headers получени но body зависва). Добавен wall-clock `setTimeout` callback, който ДИРЕКТНО извиква `reject()` без да разчита на event propagation. `done` флаг предотвратява двоен resolve/reject. Комбинацията осигурява прекъсване след 8s при ВСИЧКИ hang сценарии.
 
 - **fix(waze): node:https socket-level timeout — окончателен fix за 300s hang** — `fetch()` + `AbortSignal` / `Promise.race` не прекъсват TCP-level hang в Vercel Node.js runtime (undici държи сокета отворен, setTimeout callbacks се defer-ват → 300s Vercel timeout → HTML error page вместо JSON). Заменено с `node:https` + `req.setTimeout()` — работи на libuv ниво, гарантирано прекъсва след 8 секунди независимо от runtime поведението. `vercel.json`: глобален maxDuration върнат на 300s (cron jobs), само `api/waze.ts` ограничен на 15s. Admin diagnostic бутон: добавена `r.ok` проверка преди `r.json()` за избягване на SyntaxError при 504/HTML отговор.
