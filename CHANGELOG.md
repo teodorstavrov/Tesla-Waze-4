@@ -6,6 +6,8 @@ All notable changes to TesRadar, organized by date (newest first).
 
 ## 2026-12-12
 
+- **fix(waze): two-layer timeout — wall-clock setTimeout + socket req.setTimeout** — `req.destroy(error)` не задейства надеждно 'error' event в Node.js 24 при TCP hang (HTTP 202 headers получени но body зависва). Добавен wall-clock `setTimeout` callback, който ДИРЕКТНО извиква `reject()` без да разчита на event propagation. `done` флаг предотвратява двоен resolve/reject. Комбинацията осигурява прекъсване след 8s при ВСИЧКИ hang сценарии.
+
 - **fix(waze): node:https socket-level timeout — окончателен fix за 300s hang** — `fetch()` + `AbortSignal` / `Promise.race` не прекъсват TCP-level hang в Vercel Node.js runtime (undici държи сокета отворен, setTimeout callbacks се defer-ват → 300s Vercel timeout → HTML error page вместо JSON). Заменено с `node:https` + `req.setTimeout()` — работи на libuv ниво, гарантирано прекъсва след 8 секунди независимо от runtime поведението. `vercel.json`: глобален maxDuration върнат на 300s (cron jobs), само `api/waze.ts` ограничен на 15s. Admin diagnostic бутон: добавена `r.ok` проверка преди `r.json()` за избягване на SyntaxError при 504/HTML отговор.
 
 - **chore(cost): намаляване на Vercel разходи** — `maxDuration` намален: глобален 300s→60s, `/api/waze` 300s→15s (спестява Fluid CPU при hang). `playwright` преместен от `dependencies` → `devDependencies` (ползва се само в локален `waze-sync.mjs`, а не в API). `sharp` премахнат от `dependencies` (не се импортира никъде в кода).

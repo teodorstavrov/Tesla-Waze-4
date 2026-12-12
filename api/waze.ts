@@ -42,10 +42,23 @@ function _parseBBox(s: string | null) {
   return { minLat: p[0]!, minLng: p[1]!, maxLat: p[2]!, maxLng: p[3]! }
 }
 
-// Socket-level timeout via node:https — interrupts TCP hangs at libuv level.
-// Unlike AbortSignal/Promise.race, this fires even when undici holds the socket.
+// Two-layer timeout — wall-clock setTimeout + socket-level req.setTimeout.
+// req.destroy(error) does not reliably trigger 'error' in all Node.js 24 builds;
+// explicit reject() in the wall-clock callback guarantees the promise settles.
+// done flag prevents double-resolve/reject from concurrent paths.
 function _get(url: string, timeoutMs: number): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
+    let done = false
+    const once = <T>(fn: (v: T) => void) => (v: T) => { if (!done) { done = true; fn(v) } }
+    const fail = once(reject)
+    const ok   = once(resolve)
+
+    // Layer 1: wall-clock timeout — always fires regardless of socket state
+    const wall = setTimeout(() => {
+      req.destroy()
+      fail(new Error(`timeout ${timeoutMs}ms`))
+    }, timeoutMs)
+
     const req = https.get(url, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Linux; Android 11) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
@@ -56,14 +69,16 @@ function _get(url: string, timeoutMs: number): Promise<{ status: number; body: s
     }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (c: Buffer) => chunks.push(c))
-      res.on('end', () => resolve({
-        status: res.statusCode ?? 0,
-        body:   Buffer.concat(chunks).toString('utf8'),
-      }))
-      res.on('error', reject)
+      res.on('end', () => {
+        clearTimeout(wall)
+        ok({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') })
+      })
+      res.on('error', (e) => { clearTimeout(wall); fail(e) })
     })
-    req.on('error', reject)
-    req.setTimeout(timeoutMs, () => req.destroy(new Error(`timeout ${timeoutMs}ms`)))
+
+    req.on('error', (e) => { clearTimeout(wall); fail(e) })
+    // Layer 2: socket idle timeout — additional libuv-level guard
+    req.setTimeout(timeoutMs, () => { req.destroy(); fail(new Error(`socket timeout ${timeoutMs}ms`)) })
   })
 }
 
